@@ -1,3 +1,4 @@
+using MelodayMusic.Controls;
 using MelodayMusic.Core.Radio;
 using MelodayMusic.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -15,6 +16,7 @@ public static class PulseSlotDialog
         (PulseFormat.Rotation, "Your library on rotation"),
         (PulseFormat.NewMusic, "New Music"),
         (PulseFormat.Chart, "Chart Pulse"),
+        (PulseFormat.LastFmChart, "Last.fm Chart"),
         (PulseFormat.Throwbacks, "Then & Now"),
         (PulseFormat.Genre, "Genre Focus"),
         (PulseFormat.WeeklyPicks, "Weekly Picks"),
@@ -37,25 +39,45 @@ public static class PulseSlotDialog
         Dialogs.Wide(dialog, 560);
         dialog.PrimaryButtonText = slot is null ? "Add" : "Save";
         dialog.CloseButtonText = "Cancel";
-        dialog.DefaultButton = ContentDialogButton.Primary;
         if (slot is not null)
         {
             dialog.SecondaryButtonText = "Remove";
             dialog.SecondaryButtonStyle = (Style)resources["MelodayDangerButtonStyle"];
         }
 
+        // Last.fm Chart is offered only while the Last.fm key can read Last.fm's charts.
+        var chartsOn = App.Services.GetRequiredService<LastFmService>().ChartsAvailable;
+        var formats = Formats.Where(f => f.Format != PulseFormat.LastFmChart || chartsOn).ToArray();
         var format = new ComboBox
         {
             Header = "Program",
-            ItemsSource = Formats.Select(f => f.Label).ToList(),
-            SelectedIndex = Math.Max(0, Array.FindIndex(Formats, f => f.Format == (slot?.Format ?? PulseFormat.NewMusic))),
+            ItemsSource = formats.Select(f => f.Label).ToList(),
+            SelectedIndex = Math.Max(0, Array.FindIndex(formats, f => f.Format == (slot?.Format ?? PulseFormat.NewMusic))),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         var genre = new TextBox { Header = "Genre", PlaceholderText = "Pop", Text = slot?.Genre ?? string.Empty };
         var name = new TextBox { Header = "Name (optional)", Text = slot?.Title ?? string.Empty };
         var description = Dialogs.Note(string.Empty);
 
-        PulseFormat Chosen() => Formats[Math.Max(0, format.SelectedIndex)].Format;
+        // In order or shuffled, for every program that isn't built on a chart; those keep chart order.
+        var order = new ComboBox
+        {
+            Header = "Order",
+            ItemsSource = new[] { "In order", "Shuffle" },
+            SelectedIndex = (int)(slot?.PlayOrder ?? PulseScheduleOrder.Shuffle),
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        var orderNote = Dialogs.Note(string.Empty);
+        var orderGroup = new StackPanel { Spacing = UiScale.Size(6), Children = { order, orderNote } };
+
+        PulseFormat Chosen() => formats[Math.Max(0, format.SelectedIndex)].Format;
+        PulseScheduleOrder ChosenOrder() => (PulseScheduleOrder)Math.Max(0, order.SelectedIndex);
+        void RefreshOrder()
+        {
+            var chosen = Chosen();
+            order.Visibility = PulseProgramme.HasOrderChoice(chosen) ? Visibility.Visible : Visibility.Collapsed;
+            orderNote.Text = OrderNote(chosen, ChosenOrder());
+        }
         void RefreshFormat()
         {
             var chosen = Chosen();
@@ -63,18 +85,13 @@ public static class PulseSlotDialog
             var programme = PulseProgramme.For(chosen, string.IsNullOrWhiteSpace(genre.Text) ? null : genre.Text);
             name.PlaceholderText = chosen == PulseFormat.Rotation ? "Continuous Pulse" : programme.Title;
             description.Text = programme.Description;
+            RefreshOrder();
         }
         format.SelectionChanged += (_, _) => RefreshFormat();
         genre.TextChanged += (_, _) => RefreshFormat();
+        order.SelectionChanged += (_, _) => RefreshOrder();
 
-        TimePicker Picker(string header, TimeOnly value) => new()
-        {
-            Header = header,
-            ClockIdentifier = "12HourClock",
-            MinuteIncrement = 15,
-            Time = value.ToTimeSpan(),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
+        TimeField Picker(string header, TimeOnly value) => new() { Header = header, MinuteIncrement = 15, Time = value.ToTimeSpan() };
         var from = Picker("Starts", slot?.Start ?? start ?? new TimeOnly(12, 0));
         var until = Picker("Ends", slot?.End ?? end ?? new TimeOnly(14, 0));
         var times = new Grid { ColumnSpacing = UiScale.Size(12) };
@@ -99,21 +116,7 @@ public static class PulseSlotDialog
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         var dayToggles = weekOrder.Select(d =>
-        {
-            var toggle = new ToggleButton
-            {
-                Content = d.ToString()[..1],
-                Tag = d,
-                IsChecked = initial == Repeat.SelectedDays ? current.Contains(d) : d == (day ?? DayOfWeek.Monday),
-                Width = UiScale.Size(36),
-                Height = UiScale.Size(36),
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(UiScale.Size(18)),
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, d.ToString());
-            ToolTipService.SetToolTip(toggle, d.ToString());
-            return toggle;
-        }).ToList();
+            Dialogs.DayToggle(d, initial == Repeat.SelectedDays ? current.Contains(d) : d == (day ?? DayOfWeek.Monday))).ToList();
         var days = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiScale.Size(6) };
         foreach (var toggle in dayToggles) days.Children.Add(toggle);
         void RefreshRepeat() => days.Visibility = repeat.SelectedIndex == (int)Repeat.SelectedDays ? Visibility.Visible : Visibility.Collapsed;
@@ -134,6 +137,7 @@ public static class PulseSlotDialog
         body.Children.Add(what);
         body.Children.Add(genre);
         body.Children.Add(name);
+        body.Children.Add(orderGroup);
         body.Children.Add(times);
         body.Children.Add(repeat);
         body.Children.Add(days);
@@ -180,6 +184,7 @@ public static class PulseSlotDialog
                 Genre = chosen == PulseFormat.Genre ? genre.Text.Trim() : null,
                 Title = string.IsNullOrWhiteSpace(name.Text) ? (chosen == PulseFormat.Rotation ? "Continuous Pulse" : null) : name.Text.Trim(),
                 Days = selected,
+                Order = PulseProgramme.HasOrderChoice(chosen) ? ChosenOrder() : null,
             };
             if (!candidate.IsValid)
             {
@@ -191,5 +196,19 @@ public static class PulseSlotDialog
 
         var result = await dialog.ShowAsync();
         if (result == ContentDialogResult.Secondary && slot is not null) service.RemoveSlot(slot.Id);
+    }
+
+    /// <summary>What the order choice means for this program, in a line under the menu.</summary>
+    private static string OrderNote(PulseFormat format, PulseScheduleOrder order)
+    {
+        if (!PulseProgramme.HasOrderChoice(format)) return "Built on a chart, so it always plays in chart order.";
+        if (order == PulseScheduleOrder.Shuffle) return "Shuffled into fresh artist blocks every time it airs.";
+        return format switch
+        {
+            PulseFormat.NewMusic => "Newest releases first, each album front to back.",
+            PulseFormat.Throwbacks => "Oldest to newest, a trip through the years.",
+            PulseFormat.WeeklyPicks => "The week's strongest songs first.",
+            _ => "Your most-played songs first.",
+        };
     }
 }

@@ -27,12 +27,15 @@ public sealed class MelodayService
         Summary = "A mix for this part of your day, made from what you play at this time.",
     };
 
-    private const int ExcludePlayedDays = 9;
-    private const int UsedRestDays = 12;
+    private const int UsedHardDays = 2;
+    private const int UsedSoftDays = 14;
+    private const int FamiliarLookup = 400;
+    private const int ArtistPicks = 6;
     private const int UsedKeepDays = 30;
     private const int SonicLimit = 10;
     private const double SonicDistance = 1.0;
-    private const int FillerPoolSize = 1000;
+    private const int LibrarySample = 1000;
+    private static readonly TimeSpan TasteWait = TimeSpan.FromSeconds(45);
     private const string InvisiblePrefix = "ㅤ";
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
@@ -327,107 +330,99 @@ public sealed class MelodayService
     {
         public required PlexServerClient Client { get; init; }
         public required string Section { get; init; }
+        public required string Server { get; init; }
         public required DislikedSet Disliked { get; init; }
         public required IReadOnlyCollection<string> Skipped { get; init; }
-        public required HashSet<string> Excluded { get; init; }
-        public required HashSet<string> Used { get; init; }
-        public required DateTimeOffset ExcludeSince { get; init; }
+        public required IReadOnlyDictionary<string, DateTime> Used { get; init; }
+        public required TasteEngine Taste { get; init; }
+        public required MelodayMoment Moment { get; init; }
+        public required DateTimeOffset Now { get; init; }
+        public HashSet<string> Near { get; } = new(StringComparer.Ordinal);
         public ConcurrentDictionary<string, IReadOnlyList<string>> Similar { get; } = new(StringComparer.Ordinal);
         public ConcurrentDictionary<string, Track> Known { get; } = new(StringComparer.Ordinal);
-        public List<Track>? FillerPool { get; set; }
     }
 
+    // A Meloday works like a daylist: part songs the listener keeps coming back to at this time of day and on this
+    // kind of day (familiar), part songs they haven't been playing that fit the same moment by artist, genre, mood
+    // and sound (discovery). The Adventure setting moves the balance. Both are drawn at random weighted by score,
+    // so the same part of the day next week brings a different mix.
     private async Task<MelodayMix?> BuildAsync(PlexServerClient client, MusicSection section, CancellationToken ct)
     {
         var now = DateTime.Now;
+        var at = new DateTimeOffset(now);
         var period = MelodayPeriods.At(now);
         var random = Random.Shared;
         _log.LogInformation("Meloday: making the {Period} mix", period.Name);
 
-        var usedLog = LoadUsed(now);
+        var taste = await _taste.ReadyAsync(TasteWait, ct).ConfigureAwait(false);
+        var moment = await Task.Run(() => MelodayMoment.Build(taste.Profile, period, at), ct).ConfigureAwait(false);
         var run = new Run
         {
             Client = client,
             Section = section.Key,
+            Server = client.Server.MachineIdentifier,
             Disliked = await _dislikes.GetAsync().ConfigureAwait(false),
             Skipped = _settings.Current.MelodaySkipGenres.Where(g => !string.IsNullOrWhiteSpace(g)).Select(g => g.Trim()).ToList(),
-            Used = usedLog.Where(e => e.Date > now.AddDays(-UsedRestDays)).Select(e => e.RatingKey).ToHashSet(StringComparer.Ordinal),
-            Excluded = new HashSet<string>(StringComparer.Ordinal),
-            ExcludeSince = new DateTimeOffset(now.AddDays(-ExcludePlayedDays)),
+            Used = LoadUsed(now).GroupBy(e => e.RatingKey, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Max(e => e.Date), StringComparer.Ordinal),
+            Taste = taste,
+            Moment = moment,
+            Now = at,
         };
+        _log.LogInformation("Meloday: {Plays} plays in the taste profile, {Songs} songs fit now, leaning {Genre} and {Mood}",
+            taste.Profile.Plays, moment.Songs.Count, moment.DominantGenre, moment.DominantMood);
 
-        var account = _session.Server?.Owned == true ? "1" : null;
-        var plays = await client.GetHistoryAsync(section.Key, new DateTimeOffset(now.AddDays(-MelodayProfile.LookbackDays)), account, ct: ct).ConfigureAwait(false);
-        foreach (var p in plays.Where(p => p.ViewedAt >= run.ExcludeSince)) run.Excluded.Add(p.RatingKey);
-        await LoadAlbumsAsync(client, plays.Select(p => p.AlbumKey), ct).ConfigureAwait(false);
-
-        var taste = _taste.Engine;
-        double Completion(string key)
-        {
-            var seen = taste.Memory?.Track(key) ?? default;
-            return seen.IsEmpty ? 1.0 : Math.Clamp(1.0 - 0.8 * seen.SkipRisk + 0.2 * seen.Warmth, 0.2, 1.2);
-        }
-        var profile = MelodayProfile.Build(period, plays, run.Excluded, run.Used, Album, now, Completion);
-        _log.LogInformation("Meloday: {Scored} tracks scored, {Defining} defining; top genre {Genre}, mood {Mood}",
-            profile.TrackAffinity.Count, profile.DefiningKeys.Count, profile.DominantGenre, profile.DominantMood);
-
-        var historical = await HistoricalAsync(run, plays, profile, random, ct).ConfigureAwait(false);
-
-        var defining = profile.DefiningKeys.ToHashSet(StringComparer.Ordinal);
-        var seeds = historical.Where(t => defining.Contains(t.RatingKey)).ToList();
-        var others = Freshness.WeightedOrder(historical.Where(t => !defining.Contains(t.RatingKey)), t => t.LastViewedAt, now, random, taste.Like).ToList();
-        seeds.AddRange(others.Take(Math.Max(0, (int)(MelodayCurator.MaxTracks * MelodayCurator.HistoricalRatio) - seeds.Count)));
-
-        var similar = await SimilarAsync(run, seeds, ct).ConfigureAwait(false);
-        var final = Theme(run, MelodayText.Dedupe(seeds.Concat(similar)), profile);
-
-        for (var attempt = 0; attempt < 3 && final.Count < MelodayCurator.MaxTracks; attempt++)
-        {
-            var before = final.Count;
-            var leftover = MelodayCurator.MaxTracks - final.Count;
-            var moreHistory = Freshness.WeightedOrder(await HistoricalAsync(run, plays, profile, random, ct).ConfigureAwait(false), t => t.LastViewedAt, now, random, taste.Like).Take(leftover);
-            var moreSimilar = await SimilarAsync(run, final, ct).ConfigureAwait(false);
-            var have = final.Select(t => t.RatingKey).ToHashSet(StringComparer.Ordinal);
-            var extra = Theme(run, MelodayText.Dedupe(moreHistory.Concat(moreSimilar).Where(t => !have.Contains(t.RatingKey))), profile);
-            final = MelodayText.Dedupe(final.Concat(extra.Take(leftover)));
-            if (final.Count == before) break;
-        }
-        final = final.Where(t => !run.Used.Contains(t.RatingKey)).ToList();
-
-        var ordered = await PathfindAsync(run, final.Take(MelodayCurator.MaxTracks).ToList(), ct).ConfigureAwait(false);
-
-        var name = MelodayNaming.Name(period, ordered, Album, MoodMap(), EraMap(), random, now, ListenerName());
-        var title = await AiTitleAsync(name, period, now, ct).ConfigureAwait(false) ?? name.Title;
-
-        foreach (var (genre, mood) in new (string?, string?)[] { (name.DominantGenre, name.DominantMood), (name.DominantGenre, null), (null, null) })
-        {
-            if (ordered.Count >= MelodayCurator.MaxTracks) break;
-            var need = MelodayCurator.MaxTracks - ordered.Count;
-            var fillers = await FillerAsync(run, need * 2, ordered.Select(t => t.RatingKey), genre, mood, random, ct).ConfigureAwait(false);
-            ordered.AddRange(fillers.Take(need));
-        }
-        ordered = MelodayText.Dedupe(ordered);
+        var familiarPool = await FamiliarAsync(run, ct).ConfigureAwait(false);
+        var familiarScores = familiarPool.ToDictionary(t => t.RatingKey, t => FamiliarScore(run, t), StringComparer.Ordinal);
+        double Familiar(Track t) => familiarScores.GetValueOrDefault(t.RatingKey);
+        var familiarTarget = (int)Math.Round(MelodayCurator.MaxTracks * Math.Clamp(0.75 - 0.5 * taste.Adventure, 0.2, 0.8));
 
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
-        var capped = MelodayCurator.CapArtists(ordered, MelodayCurator.ArtistLimit, counts);
-        if (capped.Count < MelodayCurator.MaxTracks)
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        var familiar = Choose(MelodayCurator.Draw(familiarPool.Where(t => !Resting(run, t)), Familiar, random), familiarTarget, counts, taken);
+
+        var discoveryPool = (await DiscoveryAsync(run, familiar, ct).ConfigureAwait(false))
+            .Where(t => !familiarScores.ContainsKey(t.RatingKey)).ToList();
+        var discoveryScores = discoveryPool.ToDictionary(t => t.RatingKey, t => DiscoveryScore(run, t), StringComparer.Ordinal);
+        double Discovery(Track t) => discoveryScores.GetValueOrDefault(t.RatingKey);
+        var discovery = Choose(MelodayCurator.Draw(discoveryPool.Where(t => !Resting(run, t)), Discovery, random),
+            MelodayCurator.MaxTracks - familiar.Count, counts, taken);
+
+        var chosen = familiar.Concat(discovery).ToList();
+        if (chosen.Count < MelodayCurator.MaxTracks)
         {
-            var need = MelodayCurator.MaxTracks - capped.Count;
-            var fillers = await FillerAsync(run, need * 2, capped.Select(t => t.RatingKey), name.DominantGenre, name.DominantMood, random, ct).ConfigureAwait(false);
-            capped.AddRange(MelodayCurator.CapArtists(fillers, MelodayCurator.ArtistLimit, counts).Take(need));
+            // Not enough fresh songs for the split: fill from whichever side has songs left, then from songs resting.
+            var fresh = MelodayCurator.Draw(familiarPool.Where(t => !Resting(run, t)), Familiar, random)
+                .Concat(MelodayCurator.Draw(discoveryPool.Where(t => !Resting(run, t)), Discovery, random));
+            chosen.AddRange(Choose(fresh, MelodayCurator.MaxTracks - chosen.Count, counts, taken));
+            var resting = familiarPool.Concat(discoveryPool).Where(t => Resting(run, t))
+                .OrderBy(t => LastPlayed(run, t) ?? DateTimeOffset.MinValue).ThenByDescending(t => Math.Max(Familiar(t), Discovery(t)));
+            chosen.AddRange(Choose(resting, MelodayCurator.MaxTracks - chosen.Count, counts, taken));
         }
-        ordered = MelodayText.Dedupe(capped).Take(MelodayCurator.MaxTracks).ToList();
-        ordered = await PathfindAsync(run, ordered, ct).ConfigureAwait(false);
+        chosen = MelodayText.Dedupe(chosen);
+        if (chosen.Count == 0) return null;
+
+        // Open on the song that most belongs to now, then let each song lead to the one that sounds closest.
+        var opener = chosen.MaxBy(t => familiarScores.TryGetValue(t.RatingKey, out var s) ? s + 1 : Discovery(t))!;
+        chosen.Remove(opener);
+        chosen.Insert(0, opener);
+        var ordered = await PathfindAsync(run, chosen, ct).ConfigureAwait(false);
         ordered = MelodayCurator.SpreadArtists(ordered);
         ordered = await ApplyDupesAsync(client, ordered, ct).ConfigureAwait(false);
         ordered = ordered.Where(run.Disliked.Allows).ToList();
         if (ordered.Count == 0) return null;
+        var familiarCount = ordered.Count(t => familiarScores.ContainsKey(t.RatingKey));
+        _log.LogInformation("Meloday: {Familiar} familiar and {New} discovery songs", familiarCount, ordered.Count - familiarCount);
+
+        var recentTitles = RecentTitles(now);
+        var avoid = AvoidWords();
+        var name = MelodayNaming.Name(period, ordered, Album, MoodMap(), EraMap(), random, now, ListenerName(), recentTitles, avoid);
+        var title = await AiTitleAsync(name, period, now, recentTitles, avoid, ct).ConfigureAwait(false) ?? name.Title;
 
         var cover = await MelodayCover.RenderAsync(period, title, now, _log).ConfigureAwait(false);
         var mix = new MelodayMix(title, name.Description, period, period.StartOf(now), now, ordered, cover);
         ct.ThrowIfCancellationRequested();
         if (_storageScope.Value != Scope || _session.Client != client) return null;
-        SaveUsed(usedLog, mix, now);
+        SaveUsed(LoadUsed(now), mix, now);
         _taste.Shown(ordered);
         _sonic.Save();
         var state = LoadState();
@@ -450,31 +445,102 @@ public sealed class MelodayService
         return mix;
     }
 
-    private async Task<List<Track>> HistoricalAsync(Run run, IReadOnlyList<HistoryPlay> plays, PeriodProfile profile, Random random, CancellationToken ct)
+    // Takes songs in order until there are enough, skipping songs already in the mix and artists at their limit.
+    private static List<Track> Choose(IEnumerable<Track> ordered, int count, Dictionary<string, int> artists, HashSet<string> taken)
     {
-        bool Open(string key) => !run.Excluded.Contains(key) && !run.Used.Contains(key);
-        var affinity = profile.TrackAffinity.Where(a => a.Value > 0 && Open(a.Key)).ToDictionary(a => a.Key, a => a.Value, StringComparer.Ordinal);
-        if (affinity.Count == 0)
-            affinity = profile.TrackAffinity.Where(a => Open(a.Key)).ToDictionary(a => a.Key, a => Math.Max(a.Value, 0.01), StringComparer.Ordinal);
-        var candidates = plays.Select(p => p.RatingKey).Where(affinity.ContainsKey).Distinct().ToList();
-        var playCounts = plays.GroupBy(p => p.RatingKey).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        var chosen = new List<Track>();
+        if (count <= 0) return chosen;
+        foreach (var t in ordered)
+        {
+            var artist = MelodayCurator.ArtistOf(t);
+            if (taken.Contains(t.RatingKey) || artists.GetValueOrDefault(artist) >= MelodayCurator.ArtistLimit) continue;
+            chosen.Add(t);
+            taken.Add(t.RatingKey);
+            artists[artist] = artists.GetValueOrDefault(artist) + 1;
+            if (chosen.Count >= count) break;
+        }
+        return chosen;
+    }
 
-        List<Track> tracks;
-        if (candidates.Count > 0)
-        {
-            var keys = MelodayCurator.SampleHistory(candidates, profile, playCounts, affinity, random);
-            tracks = await TracksAsync(run.Client, keys, ct).ConfigureAwait(false);
-        }
-        else
-        {
-            var recent = await run.Client.GetTracksAsync(run.Section, 0, MelodayCurator.MaxTracks * 2, "addedAt:desc", ct).ConfigureAwait(false);
-            tracks = recent.Items.Where(t => !run.Used.Contains(t.RatingKey)).ToList();
-            if (tracks.Count == 0)
-                tracks = (await run.Client.GetTracksAsync(run.Section, 0, MelodayCurator.MaxTracks, "random", ct).ConfigureAwait(false)).Items.ToList();
-        }
+    private static DateTimeOffset? LastPlayed(Run run, Track t)
+    {
+        var plex = t.LastViewedAt;
+        var profile = run.Taste.Profile.LastPlayed(t.RatingKey);
+        return plex is { } a && profile is { } b ? (a > b ? a : b) : plex ?? profile;
+    }
+
+    // Played in the last few days, or in a Meloday in the last couple: held back unless the mix can't fill without it.
+    private static bool Resting(Run run, Track t) =>
+        LastPlayed(run, t) is { } played && run.Now - played < Freshness.Rest
+        || run.Used.TryGetValue(t.RatingKey, out var used) && run.Now.LocalDateTime - used < TimeSpan.FromDays(UsedHardDays);
+
+    // Songs that were in recent Melodays count down for two weeks, so the same favourites don't open every mix.
+    private static double UsedPenalty(Run run, Track t)
+    {
+        if (!run.Used.TryGetValue(t.RatingKey, out var used)) return 0;
+        var days = (run.Now.LocalDateTime - used).TotalDays;
+        return days >= UsedSoftDays ? 0 : 0.8 * (1 - days / UsedSoftDays);
+    }
+
+    private (double Artist, double Tag, double Sound, double Era) Fit(Run run, Track t)
+    {
+        var tags = Tags(t);
+        return (run.Moment.Artist(t.ArtistTitle ?? t.TrackArtist), run.Moment.Tags(tags.Genres, tags.Moods),
+            run.Taste.Sound.Fit(t.RatingKey, run.Now.Hour), run.Moment.Era(tags.Year ?? t.Year));
+    }
+
+    private double FamiliarScore(Run run, Track t)
+    {
+        var (artist, tag, sound, _) = Fit(run, t);
+        var fit = 0.55 * run.Moment.Track(t.RatingKey) + 0.2 * artist + 0.1 * tag + 0.15 * sound;
+        return 2.2 * fit + 0.6 * run.Taste.Like(t) - 0.5 * Freshness.Penalty(LastPlayed(run, t), run.Now) - UsedPenalty(run, t);
+    }
+
+    private double DiscoveryScore(Run run, Track t)
+    {
+        var (artist, tag, sound, era) = Fit(run, t);
+        var fit = 0.35 * artist + 0.25 * tag + 0.25 * sound + 0.05 * era + (run.Near.Contains(t.RatingKey) ? 0.1 : 0);
+        return 2.0 * fit + 0.5 * run.Taste.Like(t) + 1.2 * run.Taste.Adventure * TasteEngine.Novelty(t, run.Now)
+            - 0.6 * Freshness.Penalty(LastPlayed(run, t), run.Now) - UsedPenalty(run, t);
+    }
+
+    // The songs the listener plays at this time, best first.
+    private async Task<List<Track>> FamiliarAsync(Run run, CancellationToken ct)
+    {
+        var keys = run.Moment.Songs.Take(FamiliarLookup).ToList();
+        if (keys.Count == 0) return [];
+        var tracks = await TracksAsync(run.Client, keys, ct).ConfigureAwait(false);
+        foreach (var t in tracks) run.Known[t.RatingKey] = t;
         await LoadAlbumsAsync(run.Client, tracks.Select(t => t.AlbumRatingKey), ct).ConfigureAwait(false);
-        tracks = tracks.Where(t => Allowed(run, t)).ToList();
-        return MelodayCurator.CapGenre(tracks, t => Album(t)?.Genres ?? (IReadOnlyCollection<string>)t.Genres.ToList());
+        return MelodayText.Dedupe(tracks.Where(t => Allowed(run, t)));
+    }
+
+    // Songs that could fit now without being habits yet: sonic neighbours of the familiar picks, popular songs by
+    // the artists that belong to now, and a sample of the library.
+    private async Task<List<Track>> DiscoveryAsync(Run run, IReadOnlyList<Track> familiar, CancellationToken ct)
+    {
+        var pool = new Dictionary<string, Track>(StringComparer.Ordinal);
+        void Add(IEnumerable<Track> tracks) { foreach (var t in tracks) pool.TryAdd(t.RatingKey, t); }
+
+        var near = await SimilarAsync(run, familiar, ct).ConfigureAwait(false);
+        foreach (var t in near) run.Near.Add(t.RatingKey);
+        Add(near);
+
+        var artists = run.Moment.TopArtists(ArtistPicks).Select(a => run.Taste.Profile.ArtistKey(a)).OfType<string>().ToList();
+        var popular = new ConcurrentBag<Track>();
+        await Parallel.ForEachAsync(artists, new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = ct }, async (key, token) =>
+        {
+            try { foreach (var t in await run.Client.GetPopularTracksAsync(run.Section, key, 15, token).ConfigureAwait(false)) popular.Add(t); }
+            catch (PlexException ex) { _log.LogDebug("Meloday: popular songs unavailable ({Message})", ex.Message); }
+        }).ConfigureAwait(false);
+        Add(popular);
+
+        foreach (var (sort, size) in new[] { ("addedAt:desc", LibrarySample / 3), ("random", LibrarySample - LibrarySample / 3) })
+            Add((await run.Client.GetTracksAsync(run.Section, 0, size, sort, ct).ConfigureAwait(false)).Items);
+
+        var tracks = pool.Values.ToList();
+        await LoadAlbumsAsync(run.Client, tracks.Select(t => t.AlbumRatingKey), ct).ConfigureAwait(false);
+        return MelodayText.Dedupe(tracks.Where(t => Allowed(run, t)));
     }
 
     private async Task<List<Track>> SimilarAsync(Run run, IReadOnlyList<Track> references, CancellationToken ct)
@@ -485,16 +551,12 @@ public sealed class MelodayService
         var keys = new List<string>();
         foreach (var reference in references)
             foreach (var key in run.Similar.GetValueOrDefault(reference.RatingKey) ?? [])
-                if (seen.Add(key) && !run.Excluded.Contains(key) && !run.Used.Contains(key)) keys.Add(key);
+                if (seen.Add(key)) keys.Add(key);
 
         var missing = keys.Where(k => !run.Known.ContainsKey(k)).ToList();
         if (missing.Count > 0)
             foreach (var t in await TracksAsync(run.Client, missing, ct).ConfigureAwait(false)) run.Known[t.RatingKey] = t;
-        var found = keys.Select(k => run.Known.GetValueOrDefault(k)).OfType<Track>()
-            .Where(t => t.LastViewedAt is not { } played || played < run.ExcludeSince)
-            .ToList();
-        await LoadAlbumsAsync(run.Client, found.Select(t => t.AlbumRatingKey), ct).ConfigureAwait(false);
-        return MelodayText.Dedupe(found).Where(t => Allowed(run, t)).ToList();
+        return keys.Select(k => run.Known.GetValueOrDefault(k)).OfType<Track>().ToList();
     }
 
     private async Task NearestAsync(Run run, IEnumerable<Track> tracks, CancellationToken ct)
@@ -535,39 +597,9 @@ public sealed class MelodayService
         return MelodayCurator.Pathfind(tracks, similar);
     }
 
-    private async Task<List<Track>> FillerAsync(Run run, int limit, IEnumerable<string> have, string? genre, string? mood, Random random, CancellationToken ct)
-    {
-        if (run.FillerPool is null)
-        {
-            var pool = new List<Track>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var perSort = Math.Max(FillerPoolSize / 3, MelodayCurator.MaxTracks * 3);
-            foreach (var sort in new[] { "addedAt:desc", "lastViewedAt:desc", "titleSort" })
-            {
-                var batch = await run.Client.GetTracksAsync(run.Section, 0, perSort, sort, ct).ConfigureAwait(false);
-                pool.AddRange(batch.Items.Where(t => seen.Add(t.RatingKey)));
-                if (pool.Count >= FillerPoolSize) break;
-            }
-            await LoadAlbumsAsync(run.Client, pool.Select(t => t.AlbumRatingKey), ct).ConfigureAwait(false);
-            run.FillerPool = MelodayText.Dedupe(pool).Where(t => Allowed(run, t)).ToList();
-        }
-        var taken = have.ToHashSet(StringComparer.Ordinal);
-        var candidates = run.FillerPool.Where(t => !taken.Contains(t.RatingKey) && !run.Excluded.Contains(t.RatingKey) && !run.Used.Contains(t.RatingKey)).ToList();
-        if (genre is not null && candidates.Where(t => Tags(t).Genres.Any(g => g.Equals(genre, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } byGenre)
-            candidates = byGenre;
-        if (mood is not null && candidates.Where(t => Tags(t).Moods.Any(m => m.Equals(mood, StringComparison.OrdinalIgnoreCase))).ToList() is { Count: > 0 } byMood)
-            candidates = byMood;
-        var taste = _taste.Engine;
-        var now = DateTimeOffset.Now;
-        return Freshness.WeightedOrder(candidates, t => t.LastViewedAt, now, random, t => taste.Like(t) + taste.Adventure * TasteEngine.Novelty(t, now))
-            .Take(limit).ToList();
-    }
-
-    private List<Track> Theme(Run run, IEnumerable<Track> tracks, PeriodProfile profile) =>
-        MelodayCurator.BiasToTheme(tracks.Where(t => Allowed(run, t)), profile.DominantGenre, profile.DominantMood, Album);
-
     private bool Allowed(Run run, Track t) =>
-        run.Disliked.Allows(t) && !MelodayCurator.IsSkipped(t.Genres.Concat(Album(t)?.Genres ?? (IEnumerable<string>)[]), run.Skipped);
+        run.Disliked.Allows(t) && !_mutes.IsMuted(run.Server, t.RatingKey, t.ArtistRatingKey)
+        && !MelodayCurator.IsSkipped(t.Genres.Concat(Album(t)?.Genres ?? (IEnumerable<string>)[]), run.Skipped);
 
     private AlbumTags? Album(Track t) => t.AlbumRatingKey is { } key ? Album(key) : null;
 
@@ -610,17 +642,28 @@ public sealed class MelodayService
         return string.IsNullOrWhiteSpace(name) ? "you" : name.Split(' ', StringSplitOptions.RemoveEmptyEntries)[0];
     }
 
-    private async Task<string?> AiTitleAsync(MelodayName name, MelodayPeriod period, DateTime now, CancellationToken ct)
+    private List<string> AvoidWords() =>
+        _settings.Current.MelodayAvoidWords.Where(w => !string.IsNullOrWhiteSpace(w)).Select(w => w.Trim()).ToList();
+
+    // The names of the last two weeks of mixes, newest first, so a new name doesn't echo one the listener just saw.
+    private List<string> RecentTitles(DateTime now)
+    {
+        var titles = LoadUsed(now).Where(u => u.Date > now.AddDays(-14)).OrderByDescending(u => u.Date).Select(u => u.Playlist);
+        if (LoadState().Mix?.Title is { Length: > 0 } last) titles = titles.Prepend(last);
+        return titles.Where(t => t.Length > 0).Distinct(StringComparer.Ordinal).Take(40).ToList();
+    }
+
+    private async Task<string?> AiTitleAsync(MelodayName name, MelodayPeriod period, DateTime now,
+        IReadOnlyCollection<string> recentTitles, IReadOnlyCollection<string> avoid, CancellationToken ct)
     {
         if (!_settings.Current.MelodayAiTitles || _aiKey.Load() is not { Length: > 0 } key) return null;
-        var avoid = _settings.Current.MelodayAvoidWords.Where(w => !string.IsNullOrWhiteSpace(w)).Select(w => w.Trim()).ToList();
-        var (result, text) = await _openAi.AnswerAsync(key, MelodayNaming.AiPrompt(name, period, now, avoid), ct).ConfigureAwait(false);
+        var (result, text) = await _openAi.AnswerAsync(key, MelodayNaming.AiPrompt(name, period, now, avoid, recentTitles), ct).ConfigureAwait(false);
         if (result != OpenAiResult.Ok)
         {
             _log.LogWarning("Meloday: the AI title wasn't available ({Result}); using Meloday's own", result);
             return null;
         }
-        return MelodayNaming.FromAi(text, period, now, avoid);
+        return MelodayNaming.FromAi(text, period, now, avoid, recentTitles);
     }
 
     public async Task<OpenAiResult> SaveAiKeyAsync(string key)

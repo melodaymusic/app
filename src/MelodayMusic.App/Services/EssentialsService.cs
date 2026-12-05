@@ -71,6 +71,15 @@ public sealed class EssentialsService
         }
     }
 
+    /// <summary>The cover drawn for these Essentials now, which changes when the cover design does.</summary>
+    public async Task<string?> CoverAsync(Playlist essentials)
+    {
+        if (Essentials.ArtistOf(essentials.RatingKey) is not { } key || _session.Client is not { } client) return null;
+        if (_lists.TryGetValue(Scope(key), out var known) && known.List.CoverPath is { } knownCover && File.Exists(knownCover)) return knownCover;
+        var artist = await client.GetArtistAsync(key).ConfigureAwait(false);
+        return artist is null ? null : (await GetAsync(artist, force: true).ConfigureAwait(false))?.CoverPath;
+    }
+
     public async Task<IReadOnlyList<Track>> TracksAsync(Playlist essentials)
     {
         if (Essentials.ArtistOf(essentials.RatingKey) is not { } key || _session.Client is not { } client) return [];

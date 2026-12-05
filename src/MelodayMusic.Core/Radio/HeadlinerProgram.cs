@@ -3,7 +3,8 @@ using MelodayMusic.Core.Models;
 
 namespace MelodayMusic.Core.Radio;
 
-public sealed record HeadlinerPools(IReadOnlyList<Track> Played, IReadOnlyList<Track> Fresh, IReadOnlyList<Track> Trending);
+/// <summary>The songs Pulse picks from. <paramref name="LastFm"/> is the Last.fm chart matched to the library, in chart order, when there's an API key.</summary>
+public sealed record HeadlinerPools(IReadOnlyList<Track> Played, IReadOnlyList<Track> Fresh, IReadOnlyList<Track> Trending, IReadOnlyList<Track>? LastFm = null);
 
 public static class HeadlinerProgram
 {

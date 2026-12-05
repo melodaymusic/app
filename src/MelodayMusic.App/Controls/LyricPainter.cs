@@ -1,4 +1,5 @@
 using System.Numerics;
+using MelodayMusic.Core.Artwork;
 using MelodayMusic.Core.Lyrics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
@@ -76,7 +77,7 @@ internal sealed class LyricPainter(bool backdrop) : IVisualPainter, IDisposable
         _backdrops = [];
         _scroll?.Dispose();
         _fade?.Dispose();
-        DisposeClouds();
+        DisposeGlow();
     }
 
     private static void DisposeAll(SetLine?[] lines)
@@ -320,7 +321,7 @@ internal sealed class LyricPainter(bool backdrop) : IVisualPainter, IDisposable
     private void DrawBackground(CanvasDrawingSession ds, VisualInput v, float w, float h)
     {
         var (p, t) = (v.Palette, v.Time);
-        DrawClouds(ds, v, w, h);
+        DrawGlow(ds, v, w, h);
         if (!backdrop) return;
         if (!ReferenceEquals(v.Backdrops, _wanted)) Want(ds.Device, v.Backdrops);
         var ready = _backdrops.Where(b => b.Bitmap is not null).ToList();
@@ -409,44 +410,56 @@ internal sealed class LyricPainter(bool backdrop) : IVisualPainter, IDisposable
         ds.DrawImage(image, new Windows.Foundation.Rect(cx - dw / 2, cy - dh / 2, dw, dh), new Windows.Foundation.Rect(0, 0, size.Width, size.Height), opacity, CanvasImageInterpolation.Linear);
     }
 
-    private CanvasRadialGradientBrush[]? _clouds;
-    private VisualPalette? _cloudsOf;
+    private const int GlowColumns = 96;
+    private GlowField? _glow;
+    private VisualPalette? _glowOf;
+    private CanvasBitmap? _glowBitmap;
+    private float[] _glowCells = [];
+    private byte[] _glowBytes = [];
+    private int _glowRows;
+    private float _glowEnergy;
+    private double _glowAt = -1;
 
-    private void DisposeClouds()
+    private void DisposeGlow()
     {
-        if (_clouds is null) return;
-        foreach (var b in _clouds) b.Dispose();
-        _clouds = null;
+        _glowBitmap?.Dispose();
+        _glowBitmap = null;
     }
 
-    private void DrawClouds(CanvasDrawingSession ds, VisualInput v, float w, float h)
+    private static uint Pack(Color c) => (uint)(c.R << 16 | c.G << 8 | c.B);
+
+    // The artwork's colours folded through each other (see GlowField), worked out small and scaled up smoothly.
+    private void DrawGlow(CanvasDrawingSession ds, VisualInput v, float w, float h)
     {
         var (p, t) = (v.Palette, v.Time);
-        ds.FillRectangle(0, 0, w, h, p.Back);
-        var m = Math.Max(w, h);
-        var bass = v.Sound.Bass;
-        (Color Colour, float Fx, float Fy, float Px, float Py, float Radius, float Alpha)[] clouds =
-        [
-            (p.Tone(1), 0.13f, 0.17f, 0.0f, 1.0f, 0.66f, 0.62f),
-            (p.Tone(2), 0.19f, 0.11f, 2.1f, 3.2f, 0.60f, 0.55f),
-            (p.Tone(3), 0.11f, 0.21f, 4.0f, 0.4f, 0.58f, 0.50f),
-        ];
-        if (_clouds is null || !ReferenceEquals(_cloudsOf, p))
+        if (_glow is null || !ReferenceEquals(_glowOf, p))
         {
-            DisposeClouds();
-            _cloudsOf = p;
-            _clouds = clouds.Select(c => new CanvasRadialGradientBrush(ds, VisualPalette.With(c.Colour, c.Alpha), VisualPalette.With(c.Colour, 0))).ToArray();
+            _glowOf = p;
+            _glow = new GlowField(Pack(p.Back), Enumerable.Range(0, 4).Select(i => Pack(p.Tone(i))).ToArray());
         }
-        for (var i = 0; i < clouds.Length; i++)
+        var dt = _glowAt < 0 ? 1 / 60.0 : Math.Clamp(t - _glowAt, 0.001, 0.1);
+        _glowAt = t;
+        var loud = Math.Clamp(v.Sound.Level * 3f + 0.25f * (float)v.Beat.Pulse(t), 0, 1);
+        _glowEnergy += (loud - _glowEnergy) * (1 - MathF.Exp(-(float)dt / 0.6f));
+
+        var rows = Math.Clamp((int)MathF.Round(GlowColumns * h / Math.Max(1, w)), 16, 160);
+        if (_glowBitmap is null || _glowBitmap.Device != ds.Device || rows != _glowRows)
         {
-            var (_, fx, fy, px, py, radius, _) = clouds[i];
-            var c = new Vector2(w / 2 + w * 0.34f * MathF.Sin((float)t * fx * MathF.Tau + px), h / 2 + h * 0.30f * MathF.Sin((float)t * fy * MathF.Tau + py));
-            var r = m * radius * (1 + 0.10f * bass);
-            var brush = _clouds[i];
-            (brush.Center, brush.RadiusX, brush.RadiusY) = (c, r, r);
-            var (x0, y0) = (Math.Max(0, c.X - r), Math.Max(0, c.Y - r));
-            var (x1, y1) = (Math.Min(w, c.X + r), Math.Min(h, c.Y + r));
-            if (x1 > x0 && y1 > y0) ds.FillRectangle(x0, y0, x1 - x0, y1 - y0, brush);
+            _glowBitmap?.Dispose();
+            _glowRows = rows;
+            _glowCells = new float[GlowColumns * rows * 4];
+            _glowBytes = new byte[_glowCells.Length];
+            _glowBitmap = CanvasBitmap.CreateFromBytes(ds.Device, _glowBytes, GlowColumns, rows, Windows.Graphics.DirectX.DirectXPixelFormat.B8G8R8A8UIntNormalized, 96, CanvasAlphaMode.Premultiplied);
         }
+        _glow.Render(_glowCells, GlowColumns, rows, w / Math.Max(1, h), t, _glowEnergy);
+        for (var i = 0; i < _glowCells.Length; i += 4)
+        {
+            _glowBytes[i] = (byte)(_glowCells[i + 2] * 255 + 0.5f);
+            _glowBytes[i + 1] = (byte)(_glowCells[i + 1] * 255 + 0.5f);
+            _glowBytes[i + 2] = (byte)(_glowCells[i] * 255 + 0.5f);
+            _glowBytes[i + 3] = 255;
+        }
+        _glowBitmap.SetPixelBytes(_glowBytes);
+        ds.DrawImage(_glowBitmap, new Windows.Foundation.Rect(0, 0, w, h), _glowBitmap.Bounds, 1, CanvasImageInterpolation.HighQualityCubic);
     }
 }

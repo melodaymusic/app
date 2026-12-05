@@ -6,4 +6,5 @@ public enum ListenSource
     Meloday,
     Mix,
     Radio,
+    Playlist,
 }

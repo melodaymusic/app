@@ -15,8 +15,6 @@ public sealed record TopEntry(string Key, string Name, int Plays, double Seconds
 
 public sealed record TrendBar(string Label, string Detail, double Seconds);
 
-public sealed record Trait(string Id, string Name, string Icon, string Description, double Strength);
-
 public sealed record TrendReport(
     TrendPeriod Period,
     DateTimeOffset From,
@@ -40,10 +38,13 @@ public sealed record TrendReport(
     IReadOnlyDictionary<ListenSource, int> Sources,
     (DateTimeOffset Start, TimeSpan Length)? LongestSession,
     (DateOnly Day, double Seconds)? BiggestDay,
-    IReadOnlyList<Trait> Traits,
     bool HasEstimates)
 {
     public IReadOnlyList<TopEntry> FreshFinds { get; init; } = [];
+    // Everything the stickers were judged on, for the holographic stickers. All-time view only.
+    public Badges.Context? BadgeContext { get; init; }
+    // Every sticker, earned or not. All-time view only.
+    public StickerBook Stickers { get; init; } = StickerBook.Empty;
     public bool IsEmpty => Plays == 0;
     public int? PeakHour => IsEmpty ? null : Array.IndexOf(Hours, Hours.Max());
     public DayOfWeek? PeakDay => IsEmpty ? null : (DayOfWeek)((Array.IndexOf(Weekdays, Weekdays.Max()) + 1) % 7);
@@ -53,7 +54,6 @@ public sealed record TrendReport(
 public static class ListeningTrends
 {
     public static readonly TimeSpan SessionGap = TimeSpan.FromMinutes(20);
-    public const int TraitMinimum = 20;
     private const int TopCount = 10;
 
     public static (DateTimeOffset From, DateTimeOffset To) Range(TrendPeriod period, DateTimeOffset now, DateTimeOffset? first = null)
@@ -81,8 +81,14 @@ public static class ListeningTrends
         return start is { } s ? (s, s + (to - from)) : null;
     }
 
-    public static TrendReport Build(IReadOnlyList<LoggedPlay> log, TrendPeriod period, DateTimeOffset now)
+    public static TrendReport Build(IReadOnlyList<LoggedPlay> log, TrendPeriod period, DateTimeOffset now,
+        IReadOnlyList<LoggedPlay>? skips = null, IReadOnlyDictionary<string, TrackFacts>? facts = null)
     {
+        if (log.Any(p => p.Skipped))
+        {
+            skips = (skips ?? []).Concat(log.Where(p => p.Skipped)).ToList();
+            log = log.Where(p => !p.Skipped).ToList();
+        }
         var (from, to) = Range(period, now, log.Count > 0 ? log[0].At : null);
         var plays = log.Where(p => p.At >= from && p.At <= to).ToList();
 
@@ -137,7 +143,7 @@ public static class ListeningTrends
             seen.Count, plays.Select(p => p.Album).Where(a => !string.IsNullOrEmpty(a)).Distinct().Count(),
             plays.Select(p => p.Track).Distinct().Count(), days.Count, discovered.Count,
             previousPlays, previousSeconds, topArtists, topAlbums, topSongs, discovered.Take(TopCount).ToList(),
-            hours, weekdays, Timeline(plays, period, from, to), sources, longest, biggest, [],
+            hours, weekdays, Timeline(plays, period, from, to), sources, longest, biggest,
             plays.Any(p => p.Estimated));
         var fresh = new HashSet<string>(discovered, StringComparer.OrdinalIgnoreCase);
         var freshFinds = plays.Where(p => ArtistOf(p) is { } a && fresh.Contains(a))
@@ -148,7 +154,9 @@ public static class ListeningTrends
             })
             .OrderByDescending(e => e.Plays).ThenBy(e => e.Name, StringComparer.OrdinalIgnoreCase)
             .Take(TopCount).ToList();
-        return report with { Traits = Traits(report, plays), FreshFinds = period == TrendPeriod.AllTime ? [] : freshFinds };
+        if (period != TrendPeriod.AllTime) return report with { FreshFinds = freshFinds };
+        var badges = Badges.Prepare(log, skips, facts);
+        return report with { BadgeContext = badges, Stickers = Badges.Book(badges, now) };
     }
 
     public static IReadOnlyDictionary<DateOnly, double> Daily(IReadOnlyList<LoggedPlay> log, DateOnly from, DateOnly to)
@@ -163,9 +171,7 @@ public static class ListeningTrends
         return days;
     }
 
-    private const int AlbumRun = 4;
-
-    private static string? ArtistOf(LoggedPlay p)
+    internal static string? ArtistOf(LoggedPlay p)
     {
         var name = p.Artist?.Trim();
         return string.IsNullOrEmpty(name) || name.Equals("Various Artists", StringComparison.OrdinalIgnoreCase) ? null : name;
@@ -224,69 +230,6 @@ public static class ListeningTrends
             }
         }
         return bars;
-    }
-
-    private static IReadOnlyList<Trait> Traits(TrendReport r, List<LoggedPlay> plays)
-    {
-        if (r.Plays < TraitMinimum) return [];
-        var traits = new List<Trait>();
-        var total = (double)r.Plays;
-        void Consider(string id, string name, string icon, double share, double threshold, string description)
-        {
-            if (share >= threshold) traits.Add(new Trait(id, name, icon, description, share / threshold));
-        }
-        string Percent(double share) => $"{Math.Round(share * 100):0}%";
-
-        var night = plays.Count(p => p.At.Hour >= 22 || p.At.Hour < 4) / total;
-        Consider("night-owl", "Night Owl", "MoonStar", night, 0.3, $"{Percent(night)} of your songs played after 10 pm.");
-        var morning = plays.Count(p => p.At.Hour is >= 5 and < 9) / total;
-        Consider("early-bird", "Early Bird", "Sunrise", morning, 0.25, $"{Percent(morning)} of your songs played before 9 am.");
-        var weekend = plays.Count(p => p.At.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday) / total;
-        Consider("weekender", "Weekender", "Calendar", weekend, 0.45, $"{Percent(weekend)} of your listening happens at the weekend.");
-        if (r.Artists > 0 && r.Period != TrendPeriod.AllTime)
-        {
-            var fresh = (double)r.NewArtists / r.Artists;
-            Consider("explorer", "Explorer", "Compass", fresh, 0.15, $"{r.NewArtists:N0} of the {r.Artists:N0} artists you played were new to you.");
-        }
-        if (r.TopArtists.Count > 0)
-        {
-            var top = r.TopArtists[0];
-            var share = top.Plays / total;
-            Consider("devotee", "Devotee", "MicVocal", share, 0.15, $"{top.Name} made up {Percent(share)} of your songs.");
-        }
-        var repeats = r.TopSongs.Sum(s => s.Plays) / total;
-        Consider("on-repeat", "On Repeat", "Repeat", repeats, 0.25, $"Your top ten songs were {Percent(repeats)} of everything you played.");
-        var variety = r.Artists / total;
-        Consider("eclectic", "Eclectic", "Shuffle", variety, 0.4, $"{r.Artists:N0} different artists in {r.Plays:N0} songs.");
-        var albumPlays = AlbumRunPlays(plays) / total;
-        Consider("album-purist", "Album Purist", "Disc3", albumPlays, 0.35, $"{Percent(albumPlays)} of your songs played in runs through an album.");
-        var radio = r.Sources.GetValueOrDefault(ListenSource.Radio) / total;
-        Consider("radio-head", "Radio Head", "Radio", radio, 0.3, $"{Percent(radio)} of your songs came from radios and live stations.");
-        var made = (r.Sources.GetValueOrDefault(ListenSource.Meloday) + r.Sources.GetValueOrDefault(ListenSource.Mix)) / total;
-        Consider("made-for-you", "In Good Hands", "Sparkles", made, 0.3, $"{Percent(made)} of your songs came from Meloday and your mixes.");
-        if (r.LongestSession is { } session)
-            Consider("marathoner", "Marathoner", "Timer", session.Length.TotalHours, 3, $"Your longest session ran {Describe(session.Length)}.");
-
-        return traits.OrderByDescending(t => t.Strength).Take(3).ToList();
-    }
-
-    private static int AlbumRunPlays(List<LoggedPlay> plays)
-    {
-        var total = 0;
-        var run = 0;
-        string? album = null;
-        foreach (var p in plays)
-        {
-            if (!string.IsNullOrEmpty(p.Album) && p.Album == album) run++;
-            else
-            {
-                if (run >= AlbumRun) total += run;
-                album = p.Album;
-                run = string.IsNullOrEmpty(p.Album) ? 0 : 1;
-            }
-        }
-        if (run >= AlbumRun) total += run;
-        return total;
     }
 
     public static string Describe(TimeSpan time)

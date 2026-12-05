@@ -112,6 +112,13 @@ public static class MediaMenu
             }
         }
 
+        if (KeptOnPlexService.CanKeep(item))
+        {
+            var kept = App.Services.GetRequiredService<KeptOnPlexService>();
+            if (!LibraryActions.CanPin(item)) menu.Items.Add(new MenuFlyoutSeparator());
+            Add(kept.IsKept(item) ? "Stop Keeping on Plex" : "Keep on Plex", "Server", () => _ = kept.SetKeptAsync(item));
+        }
+
         if (TasteSource(item))
         {
             var exclusions = App.Services.GetRequiredService<TasteService>().Exclusions;

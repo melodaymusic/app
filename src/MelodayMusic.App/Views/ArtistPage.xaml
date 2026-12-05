@@ -116,7 +116,7 @@
                 <Border x:Name="TopSongsPanel" Style="{StaticResource MelodayGlassPanelStyle}"
                         Visibility="{x:Bind helpers:Format.VisibleIfAny(ViewModel.TopSongs.Count), Mode=OneWay}">
                     <StackPanel Spacing="12">
-                        <controls:SectionHeader Title="Top Songs" />
+                        <controls:SectionHeader x:Name="TopSongsHeader" Title="Top Songs" />
                         <ListView x:Name="TopSongsList" ItemsSource="{x:Bind ViewModel.TopSongs}" SelectionMode="Single"
                                   controls:TrackListBehavior.IsEnabled="True" ItemContainerStyle="{StaticResource MelodayTrackItemStyle}"
                                   Height="{StaticResource MelodayTopSongsHeight}" ScrollViewer.VerticalScrollMode="Enabled"
@@ -132,7 +132,7 @@
 
                 <Border x:Name="LatestPanel" Grid.Column="1" Style="{StaticResource MelodayGlassPanelStyle}"
                         Visibility="{x:Bind helpers:Format.VisibleIfNotNull(ViewModel.LatestRelease), Mode=OneWay}">
-                    <StackPanel Spacing="12">
+                    <StackPanel x:Name="LatestContent" Spacing="12" VerticalAlignment="Top">
                         <controls:SectionHeader Title="Latest Release" />
                         <Button x:Name="LatestCover" Style="{StaticResource MelodayTileButtonStyle}" Click="OnOpenLatest" HorizontalAlignment="Left" Margin="-10"
                                 AutomationProperties.Name="{x:Bind ViewModel.LatestRelease.Title, Mode=OneWay}">

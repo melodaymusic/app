@@ -8,10 +8,11 @@ public static class Format
     public static string StationCoverName(Core.Models.Station station) =>
         station.StationKind == Core.Models.StationKind.Flagship ? "Pulse" : station.Title.EndsWith(" Radio", StringComparison.Ordinal) ? station.Title[..^6] : station.Title;
 
-    /// <summary>The playlist label on a station's cover, top right, as "Mix" is on a mix's; a live station has its "Live" badge instead.</summary>
-    public static string StationCoverTitle(Core.Models.Station station) => station.IsLive ? string.Empty : "Radio";
+    /// <summary>The playlist label on a station's cover, top right, as "Mix" is on a mix's: "Live" for a live station, "Radio" otherwise.</summary>
+    public static string StationCoverTitle(Core.Models.Station station) => station.IsLive ? "Live" : "Radio";
 
-    public static string StationBadge(Core.Models.Station station) => station.IsLive ? "Live" : string.Empty;
+    /// <summary>No station carries a badge beside its mark any more: "Live" sits top right with the other cover labels.</summary>
+    public static string StationBadge(Core.Models.Station station) => string.Empty;
 
     public static string StationCoverLabel(Core.Models.Station station) => StationCoverName(station);
 

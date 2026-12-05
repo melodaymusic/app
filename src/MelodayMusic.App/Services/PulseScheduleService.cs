@@ -14,10 +14,13 @@ public sealed class PulseScheduleService
     private readonly PulseLineupStore _lineup;
     private readonly LocalRadio _local;
     private readonly Dislikes _dislikes;
+    private readonly LastFmService _lastFm;
     private readonly ILogger<PulseScheduleService> _log;
 
-    public PulseScheduleService(PlexSession session, PulseScheduleStore store, PulseLineupStore lineup, LocalRadio local, Dislikes dislikes, ILogger<PulseScheduleService> log)
+    public PulseScheduleService(PlexSession session, PulseScheduleStore store, PulseLineupStore lineup, LocalRadio local, Dislikes dislikes,
+        LastFmService lastFm, ILogger<PulseScheduleService> log)
     {
+        _lastFm = lastFm;
         _session = session;
         _store = store;
         _lineup = lineup;
@@ -28,20 +31,28 @@ public sealed class PulseScheduleService
 
     public event EventHandler? Changed
     {
-        add { _store.Changed += value; _lineup.Changed += value; }
-        remove { _store.Changed -= value; _lineup.Changed -= value; }
+        add { _store.Changed += value; _lineup.Changed += value; _lastFm.TrendingChanged += value; }
+        remove { _store.Changed -= value; _lineup.Changed -= value; _lastFm.TrendingChanged -= value; }
     }
 
     public string? Scope => _session.Server?.MachineIdentifier is { } server && _session.Section?.Key is { } section
         ? $"{_session.Account?.Id ?? _session.Account?.Username}|{server}|{section}"
         : null;
 
-    public IReadOnlyList<PulseScheduleRule> Rules => Scope is { } scope ? _store.Get(scope) : [];
+    // Last.fm Chart programs stay saved but are left out while this key can't read Last.fm's charts, so the guide and the
+    // radio show and play what's around them instead; they come back if the key gets Last.fm Pro.
+    private bool Airs(PulseFormat format) => format != PulseFormat.LastFmChart || _lastFm.ChartsAvailable;
+    private bool Airs(PulseScheduleRule rule) => rule.Source.Kind != PulseScheduleSourceKind.Programme
+        || !Enum.TryParse<PulseFormat>(rule.Source.Key, ignoreCase: true, out var format) || Airs(format);
+
+    private IReadOnlyList<PulseScheduleRule> AllRules => Scope is { } scope ? _store.Get(scope) : [];
+    public IReadOnlyList<PulseScheduleRule> Rules => AllRules.Where(Airs).ToList();
     public string Version => Scope is { } scope ? _store.Version(scope) + "-" + _lineup.Version(scope) : "NO-LIBRARY";
     public string? SaveError => _store.SaveError ?? _lineup.SaveError;
 
     /// <summary>Pulse's own programs for this library: the built-in lineup until it's edited.</summary>
-    public IReadOnlyList<PulseSlot> Lineup => Scope is { } scope ? _lineup.Get(scope) : PulseLineup.Defaults;
+    private IReadOnlyList<PulseSlot> AllSlots => Scope is { } scope ? _lineup.Get(scope) : PulseLineup.Defaults;
+    public IReadOnlyList<PulseSlot> Lineup => AllSlots.Where(s => Airs(s.Format)).ToList();
     public bool IsLineupEdited => Scope is { } scope && _lineup.IsEdited(scope);
 
     public PulseProgramme Programme(DateTimeOffset airtime) => PulseLineup.At(Lineup, airtime);
@@ -51,14 +62,14 @@ public sealed class PulseScheduleService
     public bool SaveSlot(PulseSlot slot)
     {
         if (!slot.IsValid || Scope is not { } scope) return false;
-        _lineup.Set(scope, PulseLineup.Place(Lineup, slot));
+        _lineup.Set(scope, PulseLineup.Place(AllSlots, slot));
         return _lineup.SaveError is null;
     }
 
     public bool RemoveSlot(string id)
     {
         if (Scope is not { } scope) return false;
-        var lineup = Lineup;
+        var lineup = AllSlots;
         if (lineup.All(s => s.Id != id)) return false;
         _lineup.Set(scope, lineup.Where(s => s.Id != id));
         return _lineup.SaveError is null;

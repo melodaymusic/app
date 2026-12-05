@@ -2,9 +2,15 @@ using MelodayMusic.Core.Meloday;
 
 namespace MelodayMusic.Core.Taste;
 
+/// <summary>One play as the taste profile keeps it: the song, the local hour, weekday and date it was played, and its weight.</summary>
+public readonly record struct TimedPlay(string Key, string? AlbumKey, string? Artist, byte Hour, DayOfWeek Day, int Date, float Weight);
+
 public sealed class TasteProfile
 {
     public const int LookbackDays = 400;
+
+    private readonly List<TimedPlay> _timed = [];
+    private readonly Dictionary<string, DateTimeOffset> _lastPlayed = new(StringComparer.Ordinal);
 
     private readonly Dictionary<string, double> _tracks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, double[]> _trackPeriods = new(StringComparer.Ordinal);
@@ -39,7 +45,11 @@ public sealed class TasteProfile
             var w = Weight(play.ViewedAt, now);
             if (w <= 0) continue;
             p.Plays++;
-            var hour = play.ViewedAt.ToOffset(now.Offset).Hour;
+            var local = play.ViewedAt.ToOffset(now.Offset);
+            var hour = local.Hour;
+            var artistName = !string.IsNullOrEmpty(play.Artist) && !Mixes.ListeningProfile.IsPlaceholderArtist(play.Artist) ? play.Artist : null;
+            p._timed.Add(new TimedPlay(play.RatingKey, play.AlbumKey, artistName, (byte)hour, local.DayOfWeek, DateOnly.FromDateTime(local.DateTime).DayNumber, (float)w));
+            if (!p._lastPlayed.TryGetValue(play.RatingKey, out var last) || play.ViewedAt > last) p._lastPlayed[play.RatingKey] = play.ViewedAt;
             p._hours[hour] += w;
             Add(p._tracks, play.RatingKey, w);
             (p._trackPeriods.TryGetValue(play.RatingKey, out var periods) ? periods : p._trackPeriods[play.RatingKey] = new double[4])[hour / 6] += w;
@@ -69,6 +79,11 @@ public sealed class TasteProfile
         p._maxEra = Max(p._eras);
         return p;
     }
+
+    /// <summary>Every counted play with when it happened, for features that read listening by time of day and weekday.</summary>
+    public IReadOnlyList<TimedPlay> TimedPlays => _timed;
+
+    public DateTimeOffset? LastPlayed(string key) => _lastPlayed.TryGetValue(key, out var at) ? at : null;
 
     public double Track(string key) => Norm(_tracks, key, _maxTrack);
     public double Album(string? key) => key is null ? 0 : Norm(_albums, key, _maxAlbum);

@@ -36,7 +36,7 @@ public sealed partial class BrowsePage : Page
         dialog.Content = Dialogs.Text("Every genre, style and mood you moved goes back to the family Meloday sorted it into.");
         dialog.PrimaryButtonText = "Reset";
         dialog.CloseButtonText = "Cancel";
-        dialog.DefaultButton = ContentDialogButton.Close;
+        Dialogs.PreferClose(dialog);
         if (await dialog.ShowAsync() == ContentDialogResult.Primary) ViewModel.ResetFamilies();
     }
 

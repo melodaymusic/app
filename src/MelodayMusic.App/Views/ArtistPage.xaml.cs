@@ -41,6 +41,9 @@ public sealed partial class ArtistPage : Page
         Loaded += (_, _) => UpdateParallax();
         TabsRow.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Height - e.PreviousSize.Height) >= 1) LayoutHero(); };
         FactsList.Loaded += (_, _) => LayoutHero();
+        LatestContent.SizeChanged += (_, _) => FitTopSongs();
+        TopSongsHeader.SizeChanged += (_, _) => FitTopSongs();
+        LatestPanel.RegisterPropertyChangedCallback(VisibilityProperty, (_, _) => FitTopSongs());
         BuildTabs();
         var name = App.Services.GetRequiredService<PlexPass>().IsAvailable ? "Sonic Radio" : "Radio";
         ToolTipService.SetToolTip(SonicButton, name);
@@ -346,6 +349,17 @@ public sealed partial class ArtistPage : Page
 
         var state = width < UiScale.Size(1000) ? "NarrowState" : width < UiScale.Size(1240) ? "MediumState" : "WideState";
         VisualStateManager.GoToState(this, state, false);
+        FitTopSongs();
+    }
+
+    // Side by side, the Top Songs card stretches to the Latest Release card's height, so the list grows to fill it
+    // rather than leaving a gap under six rows. Stacked, or with no latest release, it keeps its six rows.
+    private void FitTopSongs()
+    {
+        var rows = UiScale.Size(56, 48) * 6;
+        var beside = LatestPanel.Visibility == Visibility.Visible && Grid.GetColumn(LatestPanel) == 1;
+        var height = beside ? LatestContent.ActualHeight - TopSongsHeader.ActualHeight - 12 : 0;
+        TopSongsList.Height = Math.Max(rows, Math.Round(height));
     }
 
     private bool _parallax;

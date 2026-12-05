@@ -29,9 +29,10 @@ public static class PulseScheduleDialog
     ];
 
     private static readonly PulseFormat[] Programmes =
-        [PulseFormat.NewMusic, PulseFormat.Chart, PulseFormat.Throwbacks, PulseFormat.WeeklyPicks, PulseFormat.ReleaseCountdown];
+        [PulseFormat.NewMusic, PulseFormat.Chart, PulseFormat.LastFmChart, PulseFormat.Throwbacks, PulseFormat.WeeklyPicks, PulseFormat.ReleaseCountdown];
 
-    private sealed record Choice(PulseScheduleSource Source, string? Detail, string Icon, CornerRadius Radius, int? DurationMs = null);
+
+    private sealed record Choice(PulseScheduleSource Source, string? Detail, string Icon, CornerRadius Radius, int? DurationMs = null, bool Available = true);
 
     public static async Task ShowAsync(MediaItem? item = null, DateOnly? day = null, PulseScheduleRule? rule = null)
     {
@@ -105,14 +106,7 @@ public static class PulseScheduleDialog
             Date = LocalDate(startDay),
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var time = new TimePicker
-        {
-            Header = "Time",
-            ClockIdentifier = "12HourClock",
-            MinuteIncrement = 5,
-            Time = startTime.ToTimeSpan(),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-        };
+        var time = new TimeField { Header = "Time", MinuteIncrement = 5, Time = startTime.ToTimeSpan() };
 
         var repeat = new ComboBox
         {
@@ -122,28 +116,9 @@ public static class PulseScheduleDialog
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
         var weekOrder = new[] { DayOfWeek.Monday, DayOfWeek.Tuesday, DayOfWeek.Wednesday, DayOfWeek.Thursday, DayOfWeek.Friday, DayOfWeek.Saturday, DayOfWeek.Sunday };
-        var dayToggles = weekOrder.Select(d =>
-        {
-            var toggle = new ToggleButton
-            {
-                Content = d.ToString()[..1],
-                Tag = d,
-                IsChecked = rule?.Days.Contains(d) ?? d == startDay.DayOfWeek,
-                Width = UiScale.Size(36),
-                Height = UiScale.Size(36),
-                Padding = new Thickness(0),
-                CornerRadius = new CornerRadius(UiScale.Size(18)),
-            };
-            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, d.ToString());
-            ToolTipService.SetToolTip(toggle, d.ToString());
-            return toggle;
-        }).ToList();
+        var dayToggles = weekOrder.Select(d => Dialogs.DayToggle(d, rule?.Days.Contains(d) ?? d == startDay.DayOfWeek)).ToList();
         var days = new StackPanel { Orientation = Orientation.Horizontal, Spacing = UiScale.Size(6) };
         foreach (var toggle in dayToggles) days.Children.Add(toggle);
-        void RefreshRepeat() =>
-            days.Visibility = repeat.SelectedIndex == (int)PulseScheduleRepeat.SelectedDays ? Visibility.Visible : Visibility.Collapsed;
-        repeat.SelectionChanged += (_, _) => RefreshRepeat();
-        RefreshRepeat();
 
         var existingLength = rule?.Length ?? (source?.Kind == PulseScheduleSourceKind.Track ? PulseScheduleLength.OneSong(trackDuration) : PulseScheduleLength.Minutes(30));
         var lengthKind = new ComboBox
@@ -200,19 +175,20 @@ public static class PulseScheduleDialog
             Date = rule?.EndsOn is { } endsOn ? LocalDate(endsOn) : null,
             HorizontalAlignment = HorizontalAlignment.Stretch,
         };
-        var options = new Expander
+        // Days only matter for "Selected days", and an end date only for something that repeats.
+        void RefreshRepeat()
         {
-            Header = "Options",
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Content = new StackPanel { Spacing = UiScale.Size(12), Children = { title, ends } },
-        };
+            days.Visibility = repeat.SelectedIndex == (int)PulseScheduleRepeat.SelectedDays ? Visibility.Visible : Visibility.Collapsed;
+            ends.Visibility = repeat.SelectedIndex > (int)PulseScheduleRepeat.Once ? Visibility.Visible : Visibility.Collapsed;
+        }
+        repeat.SelectionChanged += (_, _) => RefreshRepeat();
+        RefreshRepeat();
 
         var when = new StackPanel
         {
             Spacing = UiScale.Size(16),
             Padding = new Thickness(0, 0, UiScale.Size(16), 0),
-            Children = { chosenHost, date, time, repeat, days, lengthKind, amount, order, options, status },
+            Children = { chosenHost, date, time, repeat, days, ends, lengthKind, amount, order, title, status },
         };
 
         var layout = new Grid { ColumnSpacing = UiScale.Size(24), Width = Dialogs.ContentWidth(1020) };
@@ -246,6 +222,7 @@ public static class PulseScheduleDialog
                     : null;
                 var row = Dialogs.MediaRow(c.Source.Thumb, c.Source.Title, c.Detail, c.Icon, c.Radius, 40, check);
                 row.Tag = c;
+                if (!c.Available) row.Opacity = 0.5;
                 Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(row, check is null ? c.Source.Title : $"{c.Source.Title}, chosen");
                 return (UIElement)row;
             }).ToList();
@@ -317,7 +294,7 @@ public static class PulseScheduleDialog
         search.TextChanged += (_, _) => _ = RefreshChoicesAsync();
         results.ItemClick += (_, e) =>
         {
-            if (e.ClickedItem is not FrameworkElement { Tag: Choice picked }) return;
+            if (e.ClickedItem is not FrameworkElement { Tag: Choice { Available: true } picked }) return;
             source = picked.Source;
             if (picked.DurationMs is { } ms) trackDuration = ms;
             if (picked.Source.Kind == PulseScheduleSourceKind.Track && rule is null) lengthKind.SelectedIndex = (int)PulseScheduleLengthKind.OneSong;
@@ -441,7 +418,9 @@ public static class PulseScheduleDialog
             case Kind.Moods:
                 return Tags(await client.GetTagsAsync(sectionKey, TagKind.Mood, PlexTypes.Artist));
             case Kind.Programmes:
-                return Programmes.Select(format =>
+                // Last.fm Chart is offered only while the Last.fm key can read Last.fm's charts.
+                var chartsOn = App.Services.GetRequiredService<LastFmService>().ChartsAvailable;
+                return Programmes.Where(format => format != PulseFormat.LastFmChart || chartsOn).Select(format =>
                 {
                     var programme = PulseProgramme.For(format);
                     return new Choice(new PulseScheduleSource(PulseScheduleSourceKind.Programme, format.ToString(), programme.Title),

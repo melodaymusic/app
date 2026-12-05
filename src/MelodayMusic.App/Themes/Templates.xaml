@@ -47,6 +47,8 @@
         <Setter Property="Padding" Value="12,0,12,0" />
         <Setter Property="Margin" Value="0,1" />
         <Setter Property="MinHeight" Value="{StaticResource MelodayNavItemHeight}" />
+        <!-- WinUI's items are at least 88 wide, more than the icon-only rail has, so they were cut off on the right. -->
+        <Setter Property="MinWidth" Value="0" />
         <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         <Setter Property="CornerRadius" Value="{StaticResource MelodayRadiusNavItem}" />
         <Setter Property="FontFamily" Value="{StaticResource MelodayFont}" />

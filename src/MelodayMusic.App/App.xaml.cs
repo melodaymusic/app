@@ -59,9 +59,13 @@ public partial class App : Application
                 if (activation.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs launch
                     && System.Text.RegularExpressions.Regex.IsMatch(launch.Arguments, @"(?:^|\s)--quit(?:\s|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
                     _window.Quit();
+                else if (activation.Data is Windows.ApplicationModel.Activation.ILaunchActivatedEventArgs sync
+                    && System.Text.RegularExpressions.Regex.IsMatch(sync.Arguments, @"(?:^|\s)--sync-plex(?:\s|$)", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+                    _ = SyncPlexAsync();
                 else _window.ShowFromTray();
             });
             Launch();
+            if (Environment.GetCommandLineArgs().Contains("--sync-plex", StringComparer.OrdinalIgnoreCase)) _ = SyncPlexAsync();
         }
         catch (Exception ex)
         {
@@ -71,6 +75,34 @@ public partial class App : Application
                 "Meloday Music couldn't start.\n\n" + ex.Message + "\n\nDetails are in the log folder:\n" + AppPaths.Logs,
                 "Meloday Music", 0x10);
             Environment.Exit(1);
+        }
+    }
+
+    /// <summary>
+    /// --sync-plex: makes a fresh Meloday for this part of the day and pushes every playlist kept on Plex (Meloday,
+    /// Made by Meloday, the Last.fm Top 100, kept mixes and Essentials) without opening the window. Sent to the running app if there is one.
+    /// </summary>
+    private async Task SyncPlexAsync()
+    {
+        try
+        {
+            var session = Services.GetRequiredService<PlexSession>();
+            for (var i = 0; i < 120 && !session.IsReady; i++) await Task.Delay(500);
+            if (!session.IsReady) { _log?.LogWarning("Plex sync: not signed in to Plex"); return; }
+            var meloday = Services.GetRequiredService<MelodayService>();
+            var mix = await meloday.GetAsync(fresh: true);
+            _log?.LogInformation("Plex sync: Meloday {Result}{Plex}", mix is null ? "couldn't be made" : $"\"{mix.Title}\" made",
+                meloday.KeepOnPlex ? " and kept on Plex" : " (not kept on Plex)");
+            var made = await Services.GetRequiredService<MadePlaylistService>().SyncKeptAsync();
+            _log?.LogInformation("Plex sync: {Count} Made by Meloday playlists pushed", made);
+            var chart = await Services.GetRequiredService<TrendingService>().SyncNowAsync();
+            _log?.LogInformation("Plex sync: Last.fm Top 100 {Result}", chart ? "pushed" : "not kept on Plex or unavailable");
+            var kept = await Services.GetRequiredService<KeptOnPlexService>().SyncAllAsync();
+            _log?.LogInformation("Plex sync: {Count} mixes and Essentials pushed", kept);
+        }
+        catch (Exception ex)
+        {
+            _log?.LogWarning(ex, "Plex sync failed");
         }
     }
 
@@ -146,6 +178,7 @@ public partial class App : Application
         Services.GetRequiredService<TasteService>();
         Services.GetRequiredService<MadePlaylistService>();
         Services.GetRequiredService<TrendingService>();
+        Services.GetRequiredService<KeptOnPlexService>();
         Services.GetRequiredService<BackgroundAudioAnalysis>();
         ImportLogosFromCommandLine();
     }
@@ -251,6 +284,8 @@ public partial class App : Application
         services.AddSingleton(_ => new Core.Home.ListeningClock(System.IO.Path.Combine(AppPaths.Root, "listening.json")));
         services.AddSingleton(sp => new Core.Trends.ListeningLog(System.IO.Path.Combine(AppPaths.Root, "listening-log.jsonl"), log: sp.GetRequiredService<ILogger<Core.Trends.ListeningLog>>()));
         services.AddSingleton<ListeningService>();
+        services.AddSingleton(sp => new Core.Trends.TrackFactsStore(System.IO.Path.Combine(AppPaths.Root, "track-facts.json"), sp.GetRequiredService<ILogger<Core.Trends.TrackFactsStore>>()));
+        services.AddSingleton<TrackFactsService>();
         services.AddSingleton(sp => new Core.Home.RecentStore(System.IO.Path.Combine(AppPaths.Root, "recent.json"), sp.GetRequiredService<ILogger<Core.Home.RecentStore>>()));
         services.AddSingleton(_ => new Core.Taste.Exposure(Path.Combine(AppPaths.Root, "taste", "exposure.json")));
         services.AddSingleton(_ => new Core.Taste.TasteExclusions(Path.Combine(AppPaths.Root, "taste", "excluded.json")));
@@ -313,6 +348,7 @@ public partial class App : Application
         services.AddSingleton<EssentialsService>();
         services.AddSingleton<PlayerService>();
         services.AddSingleton<LibraryActions>();
+        services.AddSingleton<KeptOnPlexService>();
 
         services.AddSingleton<ShellViewModel>();
         services.AddSingleton<PlayerViewModel>();

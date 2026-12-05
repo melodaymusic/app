@@ -124,7 +124,8 @@ public sealed class BlockRadio
 {
     private const int MaxRemembered = 300, RecentArtists = 10;
 
-    private readonly Func<CancellationToken, Task<HeadlinerPools>> _pools;
+    /// <summary>Loads the pools; the flag asks for the Last.fm chart too, which only the Last.fm Chart program needs.</summary>
+    private readonly Func<bool, CancellationToken, Task<HeadlinerPools>> _pools;
     private readonly Func<TasteEngine> _taste;
     private readonly Dislikes _dislikes;
     private readonly HeadlinerHistory _history;
@@ -135,7 +136,7 @@ public sealed class BlockRadio
     private readonly HashSet<string> _recent = [];
     private int _round = Random.Shared.Next(3);
 
-    internal BlockRadio(Func<CancellationToken, Task<HeadlinerPools>> pools, Func<TasteEngine> taste, Dislikes dislikes, HeadlinerHistory history, int? round = null)
+    internal BlockRadio(Func<bool, CancellationToken, Task<HeadlinerPools>> pools, Func<TasteEngine> taste, Dislikes dislikes, HeadlinerHistory history, int? round = null)
     {
         _pools = pools;
         _taste = taste;
@@ -146,11 +147,11 @@ public sealed class BlockRadio
 
     public async Task<IReadOnlyList<BlockPick>> NextAsync(IReadOnlySet<string> off, CancellationToken ct = default, bool recordFeatures = true, DateTimeOffset? airtime = null, IReadOnlyList<RotationPlay>? rotation = null, PulseProgramme? forcedProgramme = null)
     {
-        var pools = await _pools(ct).ConfigureAwait(false);
+        var programme = forcedProgramme ?? (airtime is { } scheduled ? PulseProgramme.At(scheduled) : null);
+        var pools = await _pools(programme?.Format == PulseFormat.LastFmChart, ct).ConfigureAwait(false);
         var disliked = await _dislikes.GetAsync().ConfigureAwait(false);
         IReadOnlyList<Track> Allowed(IReadOnlyList<Track> tracks) => MelodayText.Dedupe(tracks.Where(t => disliked.Eligible(t) && !off.Contains(t.RatingKey)));
-        var allowed = new HeadlinerPools(Allowed(pools.Played), Allowed(pools.Fresh), Allowed(pools.Trending));
-        var programme = forcedProgramme ?? (airtime is { } scheduled ? PulseProgramme.At(scheduled) : null);
+        var allowed = new HeadlinerPools(Allowed(pools.Played), Allowed(pools.Fresh), Allowed(pools.Trending), pools.LastFm is { } chart ? Allowed(chart) : null);
         var selected = programme?.Select(allowed, airtime!.Value) ?? allowed;
         var programmeTitle = programme is null ? null : ReferenceEquals(selected, allowed)
             && programme.Format != PulseFormat.Rotation ? "Continuous Pulse" : programme.Title;
@@ -159,7 +160,7 @@ public sealed class BlockRadio
         if (rotation is { Count: > 0 })
         {
             IReadOnlyList<Track> Rested(IReadOnlyList<Track> tracks) => tracks.Where(t => !LiveRotation.IsResting(t, rotation, at)).ToList();
-            var restedPool = new HeadlinerPools(Rested(allowed.Played), Rested(allowed.Fresh), Rested(allowed.Trending));
+            var restedPool = new HeadlinerPools(Rested(allowed.Played), Rested(allowed.Fresh), Rested(allowed.Trending), allowed.LastFm is { } restedChart ? Rested(restedChart) : null);
             if (restedPool.Played.Concat(restedPool.Fresh).Concat(restedPool.Trending).Select(LiveRotation.ArtistOf).Distinct().Count() >= 6) allowed = restedPool;
         }
         double RotationPenalty(Track track) => rotation is null ? 0 : LiveRotation.CandidatePenalty(track, rotation, at);
@@ -330,17 +331,18 @@ public sealed class LocalRadio
         return new RadioPlan(pool, EmptyTags, EmptyTags, EmptyAffinity);
     }, _taste, _dislikes, featured: FeaturedBy(station.StationKind));
 
-    public BlockRadio ForBlocks(int? round = null) => new(async ct =>
+    public BlockRadio ForBlocks(int? round = null) => new(async (lastFm, ct) =>
     {
         if (_session.Client is not { } client || _session.Section is not { } section) return new HeadlinerPools([], [], []);
         var sk = section.Key;
         var played = PlayedPoolAsync(client, sk, ct);
         var fresh = FreshPoolAsync(client, sk, ct);
         var trending = TrendingPoolAsync();
-        await Task.WhenAll(played, fresh, trending).ConfigureAwait(false);
+        var chart = lastFm ? LastFmChartPoolAsync() : Task.FromResult<IReadOnlyList<Track>>([]);
+        await Task.WhenAll(played, fresh, trending, chart).ConfigureAwait(false);
         var pool = played.Result;
         if (pool.Count < 40) pool = [.. pool, .. await LibraryPoolAsync(client, sk, ct).ConfigureAwait(false)];
-        return new HeadlinerPools(pool, fresh.Result, trending.Result);
+        return new HeadlinerPools(pool, fresh.Result, trending.Result, lastFm ? chart.Result : null);
     }, _taste, _dislikes, _history, round);
 
     private async Task<IReadOnlyList<Track>> PlayedPoolAsync(PlexServerClient client, string sk, CancellationToken ct)
@@ -382,6 +384,18 @@ public sealed class LocalRadio
         catch (PlexException ex)
         {
             _log.LogInformation("Headliners' new releases unavailable: {Message}", ex.Message);
+            return [];
+        }
+    }
+
+    private async Task<IReadOnlyList<Track>> LastFmChartPoolAsync()
+    {
+        try
+        {
+            return await _trending.PulseChartAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is PlexException or HttpRequestException)
+        {
             return [];
         }
     }

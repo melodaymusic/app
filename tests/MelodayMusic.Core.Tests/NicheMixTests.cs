@@ -84,6 +84,25 @@ public class NicheMixTests
     }
 
     [Fact]
+    public void Time_of_day_mixes_follow_the_taste_profile_when_there_is_one()
+    {
+        var recent = new[]
+        {
+            Play("1", "A", 2024, 1, "R&B", "Atmospheric"),
+            Play("2", "B", 2025, 2, "R&B", "Atmospheric"),
+        };
+        var nightly = new[] { "1", "2" }.SelectMany(k => Enumerable.Range(1, 4).Select(w => new HistoryPlay(k, null, k == "1" ? "A" : "B", Now.AddDays(-7 * w))));
+        var mornings = new[] { "1", "2" }.SelectMany(k => Enumerable.Range(1, 4).Select(w => new HistoryPlay(k, null, k == "1" ? "A" : "B", Now.AddDays(-7 * w).AddHours(-11))));
+        var period = MelodayPeriods.At(Now.LocalDateTime);
+
+        var atNight = MelodayMoment.Build(Taste.TasteProfile.Build(nightly, _ => null, Now), period, Now);
+        Assert.Contains(NicheMixes.Generate(recent, Now, 30, moment: atNight), x => x.Context == "Night");
+
+        var inTheMorning = MelodayMoment.Build(Taste.TasteProfile.Build(mornings, _ => null, Now), period, Now);
+        Assert.DoesNotContain(NicheMixes.Generate(recent, Now, 30, moment: inTheMorning), x => x.Context == "Night");
+    }
+
+    [Fact]
     public void Learns_energy_only_from_supplied_audio_signal()
     {
         var recent = new[]

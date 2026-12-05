@@ -117,7 +117,7 @@ public class VisualizerTests
     [Fact]
     public void Every_picture_has_a_name_and_a_description_and_off_is_the_default()
     {
-        Assert.Equal(18, VisualizerStyles.All.Count);
+        Assert.Equal(15, VisualizerStyles.All.Count);
         Assert.Equal(Enum.GetValues<VisualizerStyle>().Distinct().OrderBy(s => s), VisualizerStyles.All.OrderBy(s => s));
         Assert.Equal(VisualizerStyle.Off, new Core.Settings.AppSettings().Visualizer);
         foreach (var style in VisualizerStyles.All)
@@ -133,11 +133,8 @@ public class VisualizerTests
     [InlineData("Orbs", VisualizerStyle.Sun)]
     [InlineData("Corona", VisualizerStyle.Halo)]
     [InlineData("Halo", VisualizerStyle.Halo)]
-    [InlineData("Ridges", VisualizerStyle.Wave)]
     [InlineData("Sun", VisualizerStyle.Sun)]
-    [InlineData("Wave", VisualizerStyle.Wave)]
     [InlineData("Ripples", VisualizerStyle.Sun)]
-    [InlineData("Spiral", VisualizerStyle.Wave)]
     public void Settings_that_name_the_old_pictures_still_read(string saved, VisualizerStyle expected)
     {
         var options = new System.Text.Json.JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
@@ -147,10 +144,24 @@ public class VisualizerTests
         Assert.Equal(expected, again.Visualizer);
     }
 
+    [Theory]
+    [InlineData("\"Wave\"")]
+    [InlineData("\"Ribbons\"")]
+    [InlineData("\"Retrowave\"")]
+    [InlineData("3")]
+    [InlineData("22")]
+    [InlineData("25")]
+    public void A_removed_picture_saved_earlier_falls_back_to_off(string saved)
+    {
+        var options = new System.Text.Json.JsonSerializerOptions { Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
+        var settings = System.Text.Json.JsonSerializer.Deserialize<Core.Settings.AppSettings>($"{{\"Visualizer\":{saved}}}", options)!;
+        Assert.Equal(VisualizerStyle.Off, settings.Visualizer);
+    }
+
     [Fact]
     public void The_pictures_are_offered_once_each_under_their_new_names()
     {
-        Assert.Equal(["Off", "Bars", "Halo", "M-Wave", "Sun", "Pillars", "Tiles", "Ribbons", "Light Wall", "Bloom", "Retrowave", "Lyric Video", "Lyric Glow", "Airhandler", "Neon Space", "Spiral Artifact", "Cosmic Dust", "Molten Glass"], VisualizerStyles.All.Select(VisualizerStyles.Name));
+        Assert.Equal(["Off", "Bars", "Halo", "Sun", "Pillars", "Tiles", "Light Wall", "Bloom", "Lyric Video", "Lyric Glow", "Airhandler", "Neon Space", "Spiral Artifact", "Cosmic Dust", "Molten Glass"], VisualizerStyles.All.Select(VisualizerStyles.Name));
     }
 
     [Fact]
@@ -158,12 +169,12 @@ public class VisualizerTests
     {
         Assert.Equal(6, (int)VisualizerStyle.LyricGlow);
         Assert.Equal([12, 15], new[] { VisualizerStyle.Pillars, VisualizerStyle.Tiles }.Select(s => (int)s));
-        Assert.Equal([22, 23, 24, 25], new[] { VisualizerStyle.Ribbons, VisualizerStyle.LightWall, VisualizerStyle.Bloom, VisualizerStyle.Retrowave }.Select(s => (int)s));
+        Assert.Equal([4, 23, 24], new[] { VisualizerStyle.Sun, VisualizerStyle.LightWall, VisualizerStyle.Bloom }.Select(s => (int)s));
         var presets = VisualizerStyles.All.Where(VisualizerStyles.IsProjectM).Select(VisualizerStyles.PresetFile).ToArray();
         Assert.Equal(5, presets.Length);
         Assert.Equal(5, presets.Distinct().Count());
         Assert.All(presets, file => Assert.EndsWith(".milk", file));
-        Assert.Null(VisualizerStyles.PresetFile(VisualizerStyle.Wave));
+        Assert.Null(VisualizerStyles.PresetFile(VisualizerStyle.LightWall));
     }
 
     [Fact]

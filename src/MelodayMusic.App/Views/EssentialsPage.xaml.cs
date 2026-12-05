@@ -22,7 +22,15 @@ public sealed partial class EssentialsPage : Page
     {
         InitializeComponent();
         Search.RegisterPropertyChangedCallback(Controls.PageSearch.TextProperty, (_, _) => ApplySearch());
+        PlexSync.RegisterPropertyChangedCallback(Controls.PlexSyncButton.IsOnProperty, async (_, _) =>
+        {
+            if (_showingSync || _playlist is null || PlexSync.IsOn == _kept.IsKept(_playlist)) return;
+            await _kept.SetKeptAsync(_playlist, PlexSync.IsOn);
+        });
     }
+
+    private readonly KeptOnPlexService _kept = App.Services.GetRequiredService<KeptOnPlexService>();
+    private bool _showingSync;
 
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
@@ -31,6 +39,9 @@ public sealed partial class EssentialsPage : Page
         _playlist = e.Parameter as Playlist;
         Header.Item = _playlist;
         Header.Artwork = _playlist?.Thumb;
+        _showingSync = true;
+        PlexSync.IsOn = _playlist is not null && _kept.IsKept(_playlist);
+        _showingSync = false;
         await LoadAsync();
     }
 

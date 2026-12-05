@@ -11,6 +11,10 @@ public sealed record PulseSlot
     public string? Title { get; init; }
     /// <summary>The days it airs; empty means every day.</summary>
     public List<DayOfWeek> Days { get; init; } = [];
+    /// <summary>In order or shuffled, as the listener chose; null keeps the program's usual way. Chart programs ignore it.</summary>
+    public PulseScheduleOrder? Order { get; init; }
+
+    public PulseScheduleOrder PlayOrder => Programme.PlayOrder;
 
     public TimeSpan From => Start.ToTimeSpan();
     public TimeSpan Until => End == TimeOnly.MinValue ? TimeSpan.FromDays(1) : End.ToTimeSpan();
@@ -19,7 +23,7 @@ public sealed record PulseSlot
     {
         get
         {
-            var programme = PulseProgramme.For(Format, Genre);
+            var programme = PulseProgramme.For(Format, Genre) with { Order = PulseProgramme.HasOrderChoice(Format) ? Order : null };
             return string.IsNullOrWhiteSpace(Title) ? programme : programme with { Title = Title.Trim() };
         }
     }

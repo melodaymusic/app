@@ -17,8 +17,13 @@ public sealed partial class NotificationService : ObservableObject
     public void ShowInfo(string title, string message) => Show(title, message, InfoBarSeverity.Informational, true);
     public void ShowSuccess(string title, string message) => Show(title, message, InfoBarSeverity.Success, true);
 
+    // The banner is bound to these properties, so they're set on the UI thread even when a background task reports.
+    private static bool OffUiThread(Action action) =>
+        App.MainWindow?.DispatcherQueue is { HasThreadAccess: false } queue && queue.TryEnqueue(() => action());
+
     public void Show(string title, string message, InfoBarSeverity severity, bool autoHide)
     {
+        if (OffUiThread(() => Show(title, message, severity, autoHide))) return;
         _autoHide?.Cancel();
         Title = title;
         Message = message;
@@ -34,6 +39,7 @@ public sealed partial class NotificationService : ObservableObject
 
     public void Dismiss()
     {
+        if (OffUiThread(Dismiss)) return;
         _autoHide?.Cancel();
         IsOpen = false;
     }

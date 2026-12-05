@@ -32,6 +32,9 @@ public sealed class TrendingService
     private static readonly TimeSpan RetryAfterSuccess = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
     private Task<Trending?>? _load;
+    private Task<IReadOnlyList<Track>>? _pulseChart;
+    private DateTimeOffset _pulseChartAt;
+    private string? _pulseChartScope;
     private Task<IReadOnlyList<Artist>>? _artists;
     private DateTimeOffset _tracksAt, _artistsAt;
     private DateTimeOffset _tracksRetryAt, _artistsRetryAt;
@@ -46,7 +49,7 @@ public sealed class TrendingService
     public string? TracksError { get; private set; }
     public string? ArtistsError { get; private set; }
     public bool IsOn => _lastFm.TrendingOn;
-    public bool IsAvailable => _lastFm.HasApiKey;
+    public bool IsAvailable => _lastFm.ChartsAvailable;
     public bool KeepOnPlex => _settings.Current.LastFmPlexPlaylist;
     private readonly ChartHistory _chartHistory = new(Path.Combine(MelodayMusic.Core.AppPaths.Shared, "lastfm-live-chart.json"));
     private readonly ChartRails _rails = new(Path.Combine(MelodayMusic.Core.AppPaths.Shared, "lastfm-rails.json"));
@@ -57,7 +60,7 @@ public sealed class TrendingService
     public TrendingService(LastFmService lastFm, PlexSession session, SettingsStore settings, ILogger<TrendingService> log)
     {
         _lastFm = lastFm; _session = session; _settings = settings; _log = log;
-        _lastFm.TrendingChanged += (_, _) => Invalidate();
+        _lastFm.TrendingChanged += (_, _) => { Invalidate(); _ = PrepareAsync(); };
         _session.StateChanged += (_, _) => OnSessionChanged();
         _timer = new Timer(async _ => await PrepareAsync(), null, TimeSpan.FromSeconds(5), TimeSpan.FromMinutes(10));
     }
@@ -91,7 +94,7 @@ public sealed class TrendingService
     {
         lock (_gate)
         {
-            _version++; _load = null; _artists = null; _current = null; _currentArtists = [];
+            _version++; _load = null; _artists = null; _current = null; _currentArtists = []; _pulseChart = null;
             _restoredScope = null; _tracksAt = _artistsAt = _tracksRetryAt = _artistsRetryAt = default;
             TracksError = ArtistsError = PlexError = null;
             Playlist = DescribePlaylist();
@@ -110,8 +113,51 @@ public sealed class TrendingService
         _settings.Current.LastFmPlaylistKeys.TryGetValue(PlaylistScope, out var managed);
         return [Playlist, .. playlists.Where(p => p.RatingKey != managed && p.RatingKey != PlaylistKey)];
     }
+    /// <summary>The Top 100's Plex playlist is still on Plex though Last.fm's charts need Pro now, so it no longer updates.</summary>
+    public bool HasStalePlexCopy => _lastFm.ChartsNeedPro && _settings.Current.LastFmPlaylistKeys.ContainsKey(PlaylistScope);
+    private string? _notedStale;
+
+    // Says so on the playlist itself, once a run, so it doesn't sit in Plex looking current.
+    private async Task NoteStalePlexCopyAsync()
+    {
+        if (!HasStalePlexCopy || _session.Client is not { } client) return;
+        var key = _settings.Current.LastFmPlaylistKeys[PlaylistScope];
+        if (_notedStale == key) return;
+        try
+        {
+            await client.EditPlaylistAsync(key, Playlist.Title,
+                "Last.fm now keeps its charts for Last.fm Pro subscribers, so Meloday Music stopped updating this playlist. Delete it whenever you like.").ConfigureAwait(false);
+            _notedStale = key;
+        }
+        catch (PlexApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            _settings.Current.LastFmPlaylistKeys.Remove(PlaylistScope); _settings.Save();
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+        catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException)
+        { _log.LogInformation("Last.fm Top 100 playlist couldn't be marked as no longer updated: {Message}", ex.Message); }
+    }
+
+    /// <summary>Deletes the Top 100's Plex playlist, for when the chart can't be kept up to date.</summary>
+    public async Task<bool> RemovePlexCopyAsync()
+    {
+        if (_session.Client is not { } client || !_settings.Current.LastFmPlaylistKeys.TryGetValue(PlaylistScope, out var key)) return false;
+        try { await client.DeletePlaylistAsync(key).ConfigureAwait(false); }
+        catch (PlexApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { }
+        _settings.Current.LastFmPlaylistKeys.Remove(PlaylistScope);
+        _settings.Current.LastFmPlexPlaylist = false;
+        _settings.Save();
+        Changed?.Invoke(this, EventArgs.Empty);
+        return true;
+    }
+
     private async Task PrepareAsync()
     {
+        if (_lastFm.ChartsNeedPro)
+        {
+            await NoteStalePlexCopyAsync().ConfigureAwait(false);
+            return;
+        }
         try
         {
             var tracks = GetAsync();
@@ -167,6 +213,13 @@ public sealed class TrendingService
             ArtistPositions = _chartHistory.Get(scope + ":artists");
         }
     }
+    /// <summary>Says which service let the chart down, since a Plex hiccup used to read as Last.fm being down.</summary>
+    private string ChartError(Exception ex) => ex switch
+    {
+        PlexException => "Your Plex server didn't answer while the chart was matched. Try again shortly.",
+        LastFmException { IsProOnly: true } => "Last.fm now keeps its charts for Last.fm Pro subscribers. Settings has the details.",
+        _ => "Last.fm is unavailable right now. Try again shortly.",
+    };
     private void RetrySoon(ref DateTimeOffset retryAt)
     {
         retryAt = DateTimeOffset.UtcNow + RetryAfterFailure;
@@ -191,40 +244,101 @@ public sealed class TrendingService
         }
         return artists ? GetArtistsAsync() : GetAsync();
     }
+    /// <summary>
+    /// The Last.fm Top 100 matched to the library, in chart order, for Pulse's Last.fm Chart program. It needs only an API key,
+    /// so the program works with the chart shelves off; with them on it's the same chart.
+    /// </summary>
+    public async Task<IReadOnlyList<Track>> PulseChartAsync()
+    {
+        if (!IsAvailable) return [];
+        if (IsOn) return (await GetAsync().ConfigureAwait(false))?.InLibrary ?? [];
+        Task<IReadOnlyList<Track>> task;
+        lock (_gate)
+        {
+            var scope = PlaylistScope;
+            var now = DateTimeOffset.UtcNow;
+            var stale = _pulseChart is { IsCompleted: true } done
+                && (now - _pulseChartAt >= ChartLife || done.Result.Count == 0 && now - _pulseChartAt >= RetryAfterFailure);
+            if (_pulseChart is null || _pulseChartScope != scope || stale)
+            {
+                _pulseChartScope = scope;
+                _pulseChartAt = now;
+                // The last chart saved for this library plays straight away while a fresh one loads.
+                var saved = _rails.Get(scope) is { Tracks.Count: > 0 } rails && now - rails.TracksAt < KeepSavedFor ? rails.Tracks : null;
+                var load = LoadPulseChartAsync(_version);
+                _pulseChart = saved is null || stale ? load : Task.FromResult<IReadOnlyList<Track>>(saved);
+                if (saved is not null && !stale) _ = load.ContinueWith(t => { lock (_gate) if (t.Result.Count > 0 && _pulseChartScope == scope) _pulseChart = t; }, TaskScheduler.Default);
+            }
+            task = _pulseChart;
+        }
+        return await task.ConfigureAwait(false);
+    }
+
+    private async Task<IReadOnlyList<Track>> LoadPulseChartAsync(int version)
+    {
+        if (_session.Client is not { } client || _session.Section is not { } section) return [];
+        try
+        {
+            var (tracks, _) = await MatchChartAsync(client, section.Key).ConfigureAwait(false);
+            if (version != _version) return [];
+            _log.LogInformation("Last.fm chart ready for Pulse: {Count} songs", tracks.Count);
+            return tracks;
+        }
+        catch (Exception ex) when (ex is LastFmException or PlexException or HttpRequestException or TaskCanceledException)
+        {
+            _log.LogInformation("Last.fm chart unavailable for Pulse: {Message}", ex.Message);
+            return [];
+        }
+    }
+
+    /// <summary>Matches the live chart, then the API chart page by page, against the library until 100 songs are found.</summary>
+    private async Task<(IReadOnlyList<Track> Tracks, int Scanned)> MatchChartAsync(PlexServerClient client, string section)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        using var fresh = MelodayMusic.Core.Caching.ResponseCache.FetchFresh();
+        // The library, the website's live chart and the first API page don't depend on each other, so they load together.
+        var libraryTask = Paging.AllAsync((start, size) => client.GetTracksAsync(section, start, size), 1000);
+        var liveTask = LiveChartAsync();
+        var next = _lastFm.ChartPageAsync(1);
+        var library = await libraryTask.ConfigureAwait(false);
+        var liveTracks = (await liveTask.ConfigureAwait(false))?.Tracks ?? [];
+        _log.LogInformation("Last.fm chart sources ready in {Elapsed} ms: {Library} library songs, {Live} live chart songs", clock.ElapsedMilliseconds, library.Count, liveTracks.Count);
+        var selection = new LibraryChart(library);
+        foreach (var entry in liveTracks) selection.Add(entry);
+        var entries = liveTracks.Select(entry => (MelodayText.CanonicalTitle(entry.Title), MelodayText.NormalizeArtist(entry.Artist))).ToHashSet();
+        var scanned = liveTracks.Count;
+        for (var page = 1; !selection.IsFull; page++)
+        {
+            IReadOnlyList<ChartTrack> chart;
+            // The live chart's matches still make a chart when the API pages can't be read.
+            try { chart = await next.ConfigureAwait(false); }
+            catch (Exception ex) when (selection.Tracks.Count > 0 && ex is LastFmException or HttpRequestException or TaskCanceledException)
+            {
+                _log.LogInformation("Last.fm API chart page {Page} unavailable, keeping {Count} songs: {Message}", page, selection.Tracks.Count, ex.Message);
+                break;
+            }
+            // Ask for the following page while this one is matched, since a chart often needs several pages to fill.
+            next = chart.Count < 100 ? Task.FromResult<IReadOnlyList<ChartTrack>>([]) : _lastFm.ChartPageAsync(page + 1);
+            var added = 0;
+            foreach (var entry in chart)
+            {
+                if (!entries.Add((MelodayText.CanonicalTitle(entry.Title), MelodayText.NormalizeArtist(entry.Artist)))) continue;
+                added++; scanned++;
+                selection.Add(entry);
+                if (selection.IsFull) break;
+            }
+            if (chart.Count < 100 || added == 0) break;
+        }
+        return (new SongSet().AddNew(selection.Tracks), scanned);
+    }
+
     private async Task<Trending?> LoadTracksAsync(int version)
     {
         if (_session.Client is not { } client || _session.Section is not { } section) return null;
         var clock = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            using var fresh = MelodayMusic.Core.Caching.ResponseCache.FetchFresh();
-            // The library, the website's live chart and the first API page don't depend on each other, so they load together.
-            var libraryTask = Paging.AllAsync((start, size) => client.GetTracksAsync(section.Key, start, size), 1000);
-            var liveTask = LiveChartAsync();
-            var next = _lastFm.ChartPageAsync(1);
-            var library = await libraryTask.ConfigureAwait(false);
-            var liveTracks = (await liveTask.ConfigureAwait(false))?.Tracks ?? [];
-            _log.LogInformation("Last.fm chart sources ready in {Elapsed} ms: {Library} library songs, {Live} live chart songs", clock.ElapsedMilliseconds, library.Count, liveTracks.Count);
-            var selection = new LibraryChart(library);
-            foreach (var entry in liveTracks) selection.Add(entry);
-            var entries = liveTracks.Select(entry => (MelodayText.CanonicalTitle(entry.Title), MelodayText.NormalizeArtist(entry.Artist))).ToHashSet();
-            var scanned = liveTracks.Count;
-            for (var page = 1; !selection.IsFull; page++)
-            {
-                var chart = await next.ConfigureAwait(false);
-                // Ask for the following page while this one is matched, since a chart often needs several pages to fill.
-                next = chart.Count < 100 ? Task.FromResult<IReadOnlyList<ChartTrack>>([]) : _lastFm.ChartPageAsync(page + 1);
-                var added = 0;
-                foreach (var entry in chart)
-                {
-                    if (!entries.Add((MelodayText.CanonicalTitle(entry.Title), MelodayText.NormalizeArtist(entry.Artist)))) continue;
-                    added++; scanned++;
-                    selection.Add(entry);
-                    if (selection.IsFull) break;
-                }
-                if (chart.Count < 100 || added == 0) break;
-            }
-            var tracks = new SongSet().AddNew(selection.Tracks);
+            var (tracks, scanned) = await MatchChartAsync(client, section.Key).ConfigureAwait(false);
             if (version != _version || _session.Client != client || _session.Section?.Key != section.Key || !IsOn) return null;
             var cover = await PlaylistCover.RenderAsync(PlaylistScope + ":" + PlaylistKey, Playlist.Title, _log).ConfigureAwait(false);
             Trending current;
@@ -258,7 +372,7 @@ public sealed class TrendingService
             {
                 if (version != _version || !IsOn) return null;
                 if (_current is null) RetrySoon(ref _tracksRetryAt);
-                TracksError = "Last.fm is unavailable right now. Try again shortly.";
+                TracksError = ChartError(ex);
                 return _current;
             }
         }
@@ -305,7 +419,13 @@ public sealed class TrendingService
             var entries = liveArtists.Select(MelodayText.NormalizeArtist).ToHashSet();
             for (var page = 1; result.Count < 100; page++)
             {
-                var chart = await next.ConfigureAwait(false);
+                IReadOnlyList<string> chart;
+                try { chart = await next.ConfigureAwait(false); }
+                catch (Exception ex) when (result.Count > 0 && ex is LastFmException or HttpRequestException or TaskCanceledException)
+                {
+                    _log.LogInformation("Last.fm API artist page {Page} unavailable, keeping {Count} artists: {Message}", page, result.Count, ex.Message);
+                    break;
+                }
                 next = chart.Count < 100 ? Task.FromResult<IReadOnlyList<string>>([]) : _lastFm.ArtistChartPageAsync(page + 1);
                 var added = 0;
                 foreach (var name in chart)
@@ -348,7 +468,7 @@ public sealed class TrendingService
             {
                 if (version != _version || !_lastFm.TrendingArtistsOn) return [];
                 if (_currentArtists.Count == 0) RetrySoon(ref _artistsRetryAt);
-                ArtistsError = "Last.fm is unavailable right now. Try again shortly.";
+                ArtistsError = ChartError(ex);
                 return _currentArtists;
             }
         }
@@ -360,6 +480,16 @@ public sealed class TrendingService
         foreach (var artist in artists) tracks.AddRange(await client.GetArtistTracksAsync(artist.RatingKey));
         await App.Services.GetRequiredService<PlayerService>().PlayTracksAsync(MelodayText.Dedupe(tracks));
     }
+    /// <summary>Pushes the Last.fm Top 100 to its Plex playlist now, when it's kept on Plex.</summary>
+    public async Task<bool> SyncNowAsync()
+    {
+        if (!IsOn || !KeepOnPlex || await GetAsync().ConfigureAwait(false) is not { InLibrary.Count: > 0 } current
+            || _session.Client is not { } client || _session.Section is not { } section) return false;
+        await SyncAsync(client, section.Key, current.InLibrary).ConfigureAwait(false);
+        Changed?.Invoke(this, EventArgs.Empty);
+        return PlexError is null;
+    }
+
     public async Task SetKeepOnPlexAsync(bool on)
     {
         _settings.Current.LastFmPlexPlaylist = on; _settings.Save();

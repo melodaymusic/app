@@ -14,6 +14,8 @@ public sealed class ListeningService
 {
     private static readonly TimeSpan TypicalSong = TimeSpan.FromMinutes(3.5);
     private const int HistoryMax = 100_000;
+    // Hearing this much of a song counts as hearing it through; crossfades and AutoMix cut the last seconds.
+    private const double HeardThrough = 0.9;
 
     private readonly ListeningLog _listeningLog;
     private readonly PlayerService _player;
@@ -27,10 +29,11 @@ public sealed class ListeningService
     private TimeSpan _heard;
     private TimeSpan _lastPosition;
     private bool _counted;
-    private (Track Track, DateTimeOffset At, ListenSource Source)? _toLog;
+    private (Track Track, DateTimeOffset At, ListenSource Source, string? From)? _toLog;
 
-    private (PinKind Kind, bool Meloday, DateTime At)? _chosen;
+    private (PinKind Kind, bool Meloday, string Key, DateTime At)? _chosen;
     private ListenSource _source = ListenSource.Library;
+    private string? _from;
     private int _readingHistory;
 
     public ListeningService(ListeningLog listeningLog, PlayerService player, PlexSession session, Core.Home.RecentStore recents,
@@ -69,7 +72,7 @@ public sealed class ListeningService
     {
         if (_session.Server?.MachineIdentifier is not { } server || _recents.Get(server, 1) is not [var latest]) return;
         var meloday = latest.Kind == PinKind.Station && latest.ToItem() is Station { StationKind: StationKind.Meloday };
-        _chosen = (latest.Kind, meloday, DateTime.UtcNow);
+        _chosen = (latest.Kind, meloday, latest.RatingKey, DateTime.UtcNow);
     }
 
     private void OnQueueReplaced(object? sender, EventArgs e)
@@ -82,8 +85,10 @@ public sealed class ListeningService
             { Meloday: true } => ListenSource.Meloday,
             { Kind: PinKind.Station } => ListenSource.Radio,
             { Kind: PinKind.ArtistMix or PinKind.TagMix or PinKind.BuiltMix } => ListenSource.Mix,
+            { Kind: PinKind.Playlist } => ListenSource.Playlist,
             _ => ListenSource.Library,
         };
+        _from = chosen is { Kind: PinKind.Playlist } p ? p.Key : null;
     }
 
     private void OnPlayerChanged(object? sender, PropertyChangedEventArgs e)
@@ -91,6 +96,7 @@ public sealed class ListeningService
         switch (e.PropertyName)
         {
             case nameof(PlayerService.CurrentTrack):
+                LogSkipped();
                 LogFinished();
                 _track = _player.CurrentTrack;
                 _startedAt = DateTimeOffset.Now;
@@ -107,7 +113,7 @@ public sealed class ListeningService
                 if (!_counted && LastFmClient.ShouldScrobble(track.Duration, _heard))
                 {
                     _counted = true;
-                    _toLog = (track, _startedAt, _player.IsLive ? ListenSource.Radio : _source);
+                    _toLog = (track, _startedAt, _player.IsLive ? ListenSource.Radio : _source, _player.IsLive ? null : _from);
                 }
                 break;
         }
@@ -118,13 +124,29 @@ public sealed class ListeningService
         if (_toLog is not { } done) return;
         _toLog = null;
         var play = new LoggedPlay(done.At, done.Track.RatingKey, done.Track.AlbumRatingKey, done.Track.ArtistTitle ?? done.Track.DisplayArtist,
-            (int)Math.Round(_heard.TotalSeconds)) { Source = done.Source };
-        _ = Task.Run(() =>
+            (int)Math.Round(_heard.TotalSeconds))
         {
-            try { _listeningLog.Add(play); }
-            catch (Exception ex) { _log.LogWarning(ex, "Could not add {Track} to the listening log", done.Track.Title); }
-        });
+            Source = done.Source,
+            From = done.From,
+            Finished = done.Track.DurationMs > 0 && _heard.TotalMilliseconds >= done.Track.DurationMs * HeardThrough,
+        };
+        Save(play, done.Track.Title);
     }
+
+    // A song that moved on before it counted is a skip. Live streams change songs on their own, so they never skip.
+    private void LogSkipped()
+    {
+        if (_counted || _track is not { } track || _heard <= TimeSpan.Zero || _player.IsLive || string.IsNullOrEmpty(track.RatingKey)) return;
+        var skip = new LoggedPlay(_startedAt, track.RatingKey, track.AlbumRatingKey, track.ArtistTitle ?? track.DisplayArtist,
+            (int)Math.Round(_heard.TotalSeconds)) { Source = _source, From = _from, Skipped = true };
+        Save(skip, track.Title);
+    }
+
+    private void Save(LoggedPlay play, string title) => _ = Task.Run(() =>
+    {
+        try { _listeningLog.Add(play); }
+        catch (Exception ex) { _log.LogWarning(ex, "Could not add {Track} to the listening log", title); }
+    });
 
     private async Task CountHistoryAsync()
     {

@@ -76,17 +76,18 @@ public sealed partial class ArtistViewModel : ViewModelBase
             var hubs = hubsTask.Result ?? [];
             var related = relatedTask.Result ?? [];
 
-            IReadOnlyList<Track> top = HubTracks(hubs, "artist.mostpopulartracks");
-            if (top.Count == 0) top = HubTracks(hubs, "artist.mostplayedtracks");
-            if (top.Count == 0) top = await Optional(client.GetPopularTracksAsync(SectionKey, seed.RatingKey, 25)) ?? [];
-            if (top.Count == 0)
+            // Each source tops up the last instead of replacing it: Plex's popular hub often matches only a few library songs.
+            var top = new List<Track>();
+            if (!Core.Models.TopSongs.TopUp(top, HubTracks(hubs, "artist.mostpopulartracks"))
+                && !Core.Models.TopSongs.TopUp(top, HubTracks(hubs, "artist.mostplayedtracks"))
+                && !Core.Models.TopSongs.TopUp(top, await Optional(client.GetPopularTracksAsync(SectionKey, seed.RatingKey, 50)) ?? []))
             {
-                var own = await client.GetTracksAsync(SectionKey, 0, 25, "viewCount:desc", default,
+                var own = await client.GetTracksAsync(SectionKey, 0, 100, "viewCount:desc", default,
                     new KeyValuePair<string, string?>("artist.id", seed.RatingKey));
-                top = own.Items;
+                Core.Models.TopSongs.TopUp(top, own.Items);
             }
             TopSongs.Clear();
-            foreach (var (t, i) in top.DistinctBy(t => t.Title.ToLowerInvariant()).Take(10).Select((t, i) => (t, i)))
+            foreach (var (t, i) in top.Select((t, i) => (t, i)))
                 TopSongs.Add(new RankedTrack { Track = t, Rank = i + 1 });
 
             var groups = await ReleaseGroupsAsync(client, albums, related);

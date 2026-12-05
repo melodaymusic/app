@@ -33,6 +33,8 @@ public sealed class TasteService : IDisposable
     private DateTime _chosenAt = DateTime.MinValue;
     private string? _library;
     private int _soundFrom;
+    private string? _readyFor;
+    private TaskCompletionSource _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public TasteService(PlexSession session, TasteMemory memory, SettingsStore settings, Core.Home.RecentStore recents, PlayerService player,
         MelodayEngine melodayEngine, MusicIntelligence intelligence, Exposure exposure, TasteExclusions exclusions, ILogger<TasteService> log)
@@ -81,6 +83,36 @@ public sealed class TasteService : IDisposable
 
     public void Forget() => _memory.Clear();
 
+    private string LibraryKey => $"{_session.Server?.MachineIdentifier}/{_session.Section?.Key}";
+
+    /// <summary>
+    /// The engine once its profile has been read for the current library, or whatever it has when the wait runs out.
+    /// Features built from listening history wait here so they're never made from an empty profile at startup.
+    /// </summary>
+    public async Task<TasteEngine> ReadyAsync(TimeSpan wait, CancellationToken ct = default)
+    {
+        var until = DateTime.UtcNow + wait;
+        while (_readyFor != LibraryKey && DateTime.UtcNow < until)
+        {
+            var ready = _ready.Task;
+            var left = until - DateTime.UtcNow;
+            if (left <= TimeSpan.Zero) break;
+            try
+            {
+                if (ready.IsCompleted) await Task.Delay(TimeSpan.FromMilliseconds(Math.Min(500, left.TotalMilliseconds)), ct).ConfigureAwait(false);
+                else await ready.WaitAsync(left, ct).ConfigureAwait(false);
+            }
+            catch (TimeoutException) { break; }
+        }
+        return _engine;
+    }
+
+    private void MarkReady(string library)
+    {
+        _readyFor = library;
+        _ready.TrySetResult();
+    }
+
     public async Task RefreshAsync()
     {
         if (!_session.IsReady || _session.Client is not { } client || _session.Section is not { } section) return;
@@ -88,7 +120,11 @@ public sealed class TasteService : IDisposable
         try
         {
             var library = $"{_session.Server?.MachineIdentifier}/{section.Key}";
-            if (library != _library) _albumTags.Clear();
+            if (library != _library)
+            {
+                _albumTags.Clear();
+                if (_ready.Task.IsCompleted) _ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            }
             _library = library;
 
             var now = DateTimeOffset.Now;
@@ -113,11 +149,13 @@ public sealed class TasteService : IDisposable
             _engine = new TasteEngine(profile, _memory, Adventure, sound, _exposure);
             _log.LogInformation("Taste Engine: {Plays} Plex plays, {Albums} albums' tags, {Remembered} songs remembered here, {Sounds} sounds from {Songs} songs",
                 profile.Plays, _albumTags.Count, _memory.Songs, sound.Clusters, sound.Songs);
+            MarkReady(library);
             Changed?.Invoke(this, EventArgs.Empty);
         }
         catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException)
         {
             _log.LogInformation("Taste Engine: Plex history unavailable ({Message})", ex.Message);
+            if (_library is { } library) MarkReady(library);
         }
         finally
         {

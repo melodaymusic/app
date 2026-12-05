@@ -15,9 +15,24 @@ public sealed record LoggedPlay(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public ListenSource Source { get; init; }
 
+    // The playlist a play came from, when it came from one, so lists Meloday makes can leave out plays of themselves.
+    [JsonPropertyName("from")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? From { get; init; }
+
     [JsonPropertyName("e")]
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Estimated { get; init; }
+
+    // A song started and left before it counted. Kept apart from plays; only skip and finish rates read it.
+    [JsonPropertyName("k")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Skipped { get; init; }
+
+    // Whether a counted play was heard through; null for plays from before this was kept and from Plex history.
+    [JsonPropertyName("f")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public bool? Finished { get; init; }
 }
 
 public sealed class ListeningLog
@@ -32,6 +47,7 @@ public sealed class ListeningLog
     private readonly ILogger? _log;
     private readonly object _gate = new();
     private List<LoggedPlay> _plays = [];
+    private List<LoggedPlay> _skips = [];
     private Header _header;
 
     public ListeningLog(string? path = null, Func<DateTimeOffset>? clock = null, ILogger<ListeningLog>? log = null)
@@ -50,14 +66,17 @@ public sealed class ListeningLog
 
     public IReadOnlyList<LoggedPlay> Plays() { lock (_gate) return _plays.ToList(); }
 
+    public IReadOnlyList<LoggedPlay> Skips() { lock (_gate) return _skips.ToList(); }
+
     public void Add(LoggedPlay play)
     {
         lock (_gate)
         {
-            var at = _plays.Count;
-            while (at > 0 && _plays[at - 1].At > play.At) at--;
-            _plays.Insert(at, play);
-            if (at == _plays.Count - 1) Append(play);
+            var list = play.Skipped ? _skips : _plays;
+            var at = list.Count;
+            while (at > 0 && list[at - 1].At > play.At) at--;
+            list.Insert(at, play);
+            if (at == list.Count - 1) Append(play);
             else Rewrite();
         }
         Changed?.Invoke(this, EventArgs.Empty);
@@ -84,23 +103,26 @@ public sealed class ListeningLog
             using var reader = new StreamReader(_path);
             if (reader.ReadLine() is { } first && JsonSerializer.Deserialize<Header>(first, Options) is { } header) _header = header;
             var plays = new List<LoggedPlay>();
+            var skips = new List<LoggedPlay>();
             while (reader.ReadLine() is { } line)
             {
                 if (line.Length == 0) continue;
                 try
                 {
-                    if (JsonSerializer.Deserialize<LoggedPlay>(line, Options) is { Track: not null } play) plays.Add(play);
+                    if (JsonSerializer.Deserialize<LoggedPlay>(line, Options) is { Track: not null } play) (play.Skipped ? skips : plays).Add(play);
                 }
                 catch (JsonException)
                 {
                 }
             }
             _plays = plays.OrderBy(p => p.At).ToList();
+            _skips = skips.OrderBy(p => p.At).ToList();
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
             _log?.LogWarning(ex, "Listening log unreadable; starting again");
             _plays = [];
+            _skips = [];
         }
     }
 
@@ -129,7 +151,7 @@ public sealed class ListeningLog
             {
                 writer.Write(JsonSerializer.Serialize(_header, Options));
                 writer.Write('\n');
-                foreach (var play in _plays)
+                foreach (var play in _plays.Concat(_skips))
                 {
                     writer.Write(JsonSerializer.Serialize(play, Options));
                     writer.Write('\n');

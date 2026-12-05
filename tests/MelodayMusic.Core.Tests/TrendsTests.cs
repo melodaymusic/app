@@ -67,7 +67,7 @@ public class TrendsTests
         Assert.Equal(1, r.Sources[ListenSource.Radio]);
         Assert.Equal(new DateOnly(2026, 10, 12), r.BiggestDay!.Value.Day);
         Assert.Equal(TimeSpan.FromSeconds(680), r.LongestSession!.Value.Length);
-        Assert.Empty(r.Traits);
+        Assert.Empty(r.Stickers.Records);
         Assert.False(r.HasEstimates);
     }
 
@@ -93,19 +93,15 @@ public class TrendsTests
     }
 
     [Fact]
-    public void Traits_describe_what_stands_out()
+    public void Only_all_time_works_out_the_stickers()
     {
         var log = new List<LoggedPlay>();
-        var night = new DateTimeOffset(2026, 10, 12, 23, 0, 0, Offset);
-        for (var i = 0; i < 30; i++) log.Add(Play(night.AddMinutes(i * 4), $"s{i}", "Night Artist", "late-lp", 240, ListenSource.Radio));
-        var r = ListeningTrends.Build(log, TrendPeriod.Week, Now);
-
-        Assert.Equal(3, r.Traits.Count);
-        Assert.Contains(r.Traits, t => t.Id == "night-owl");
-        Assert.True(r.Traits.Zip(r.Traits.Skip(1)).All(p => p.First.Strength >= p.Second.Strength));
-        Assert.All(r.Traits, t => Assert.False(string.IsNullOrWhiteSpace(t.Description)));
-
-        Assert.Empty(ListeningTrends.Build(log.Take(ListeningTrends.TraitMinimum - 1).ToList(), TrendPeriod.Week, Now).Traits);
+        var night = new DateTimeOffset(2026, 10, 13, 0, 30, 0, Offset);
+        for (var i = 0; i < 12; i++) log.Add(Play(night.AddMinutes(i * 4), $"s{i}", "Night Artist", "late-lp", 200));
+        Assert.Empty(ListeningTrends.Build(log, TrendPeriod.Week, Now).Stickers.Records);
+        var all = ListeningTrends.Build(log, TrendPeriod.AllTime, Now);
+        Assert.Equal(Badges.All.Count, all.Stickers.Records.Count);
+        Assert.True(all.Stickers.Records.Single(r => r.Info.Id == "night-owl").Earned);
     }
 
     [Fact]
@@ -176,6 +172,6 @@ public class TrendsTests
         Assert.DoesNotContain("Lana Del Rey", year.Discovered);
         var all = ListeningTrends.Build(log, TrendPeriod.AllTime, now);
         Assert.Empty(all.FreshFinds);
-        Assert.DoesNotContain(all.Traits, t => t.Id == "explorer");
+        Assert.False(all.Stickers.Records.Single(r => r.Info.Id == "explorer").Earned);
     }
 }

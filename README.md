@@ -77,7 +77,7 @@ and go easy on me, I'm still learning.
 - Synced lyrics from LRCLIB or Plex, and Lyric Studio for timing or adjusting lyrics yourself.
 - Visualizers in Now Playing, including lyric videos and projectM with five MilkDrop presets.
 - Trends: your listening by artist, album, song, time of day and day of the week, with a
-  listening calendar.
+  listening calendar and an album of 36 stickers to collect.
 - Optional Last.fm, ListenBrainz and MusicBrainz integration. Each needs your own key or account,
   and the app works without them.
 - Pins, a configurable Home page, folders, grid and list views, and a mini player.

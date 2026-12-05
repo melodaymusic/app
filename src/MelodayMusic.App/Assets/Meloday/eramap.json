@@ -1,11 +1,15 @@
 {
-  "1940s": ["Crooner", "Swinging", "Classic", "Wartime"],
-  "1950s": ["Jukebox", "Rockabilly", "Retro", "Golden"],
-  "1960s": ["Mod", "Psychedelic", "Flowerchild", "Revolutionary"],
-  "1970s": ["Disco", "Funky", "Groovy", "Analog"],
-  "1980s": ["Neon", "Synthy", "Vintage", "Electric"],
-  "1990s": ["Grungy", "Alt", "Mtv", "Boom-Bap"],
-  "2000s": ["Blingy", "Myspace", "Millennial"],
-  "2010s": ["Bloggy", "Trapwave", "Digital"],
-  "2020s": ["Hyper", "Viral", "Zoomercore"]
+  "1900s": ["Gramophone", "Parlour", "Edwardian"],
+  "1910s": ["Gramophone", "Parlour", "Silent-Film"],
+  "1920s": ["Jazz-Age", "Roaring", "Gramophone", "Speakeasy"],
+  "1930s": ["Art Deco", "Shellac", "Ballroom", "Wireless"],
+  "1940s": ["Crooner", "Swing-Era", "Ballroom", "Wireless"],
+  "1950s": ["Jukebox", "Sock Hop", "Drive-In", "Atomic-Age"],
+  "1960s": ["Mod", "Psychedelic", "Flower Power", "Go-Go", "Beatnik"],
+  "1970s": ["Groovy", "Analog", "Polaroid", "Vinyl-Era", "Funky"],
+  "1980s": ["Neon", "Synthy", "Cassette", "VHS", "Arcade"],
+  "1990s": ["MTV", "Dial-Up", "Flannel", "Mixtape", "Pager"],
+  "2000s": ["Y2K", "Ringtone", "Burned-CD", "MySpace", "Millennial"],
+  "2010s": ["Blog-Era", "Tumblr", "Vine-Era", "Festival", "Streaming"],
+  "2020s": ["Viral", "Hyper", "Bedroom", "Brand-New", "Fresh"]
 }

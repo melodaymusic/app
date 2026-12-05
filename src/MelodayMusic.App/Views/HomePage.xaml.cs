@@ -62,7 +62,15 @@ public sealed partial class HomePage : Page
     protected override async void OnNavigatedTo(NavigationEventArgs e)
     {
         base.OnNavigatedTo(e);
+        App.Services.GetRequiredService<AmbientService>().GlowScroller = Scroller;
         await ViewModel.EnsureLoadedAsync(App.Services.GetRequiredService<ShellViewModel>().LibraryVersion);
+    }
+
+    protected override void OnNavigatedFrom(NavigationEventArgs e)
+    {
+        base.OnNavigatedFrom(e);
+        var ambient = App.Services.GetRequiredService<AmbientService>();
+        if (ReferenceEquals(ambient.GlowScroller, Scroller)) ambient.GlowScroller = null;
     }
 
     private void OnFeaturedClick(object sender, RoutedEventArgs e)

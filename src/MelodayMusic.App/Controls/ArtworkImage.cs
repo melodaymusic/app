@@ -15,6 +15,7 @@ public sealed partial class ArtworkImage : UserControl
     private readonly Border _image;
     private readonly ImageBrush _brush;
     private readonly Border _outline;
+    private readonly Grid _root;
     private CancellationTokenSource? _cts;
     private string? _loadedKey;
     private Storyboard? _fade;
@@ -35,15 +36,14 @@ public sealed partial class ArtworkImage : UserControl
         _brush = new ImageBrush { Stretch = Stretch.UniformToFill };
         _image = new Border { Background = _brush, Opacity = 0 };
         _outline = new Border { BorderThickness = new Thickness(1), IsHitTestVisible = false };
+        _root = new Grid();
+        _root.Children.Add(_placeholder);
+        _root.Children.Add(_image);
+        _root.Children.Add(_outline);
+        Content = _root;
         var radius = (CornerRadius)Application.Current.Resources["MelodayRadiusArtwork"];
-        _placeholder.CornerRadius = _image.CornerRadius = _outline.CornerRadius = radius;
+        _placeholder.CornerRadius = _image.CornerRadius = _outline.CornerRadius = CornerRadius = _root.CornerRadius = radius;
         ArtworkCornerRadius = radius;
-
-        var root = new Grid();
-        root.Children.Add(_placeholder);
-        root.Children.Add(_image);
-        root.Children.Add(_outline);
-        Content = root;
 
         Loaded += (_, _) =>
         {
@@ -113,6 +113,8 @@ public sealed partial class ArtworkImage : UserControl
             self._placeholder.CornerRadius = (CornerRadius)e.NewValue;
             self._image.CornerRadius = (CornerRadius)e.NewValue;
             self._outline.CornerRadius = (CornerRadius)e.NewValue;
+            // A ThemeShadow takes its shape from the caster's own corners, so square ones showed under rounded art.
+            self.CornerRadius = self._root.CornerRadius = (CornerRadius)e.NewValue;
         }));
 
     public CornerRadius ArtworkCornerRadius

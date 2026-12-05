@@ -3,6 +3,7 @@ using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Meloday;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
+using MelodayMusic.Core.Taste;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MelodayMusic.Core.Tests;
@@ -49,6 +50,83 @@ public class MelodayTests
             Assert.True(name.Title.Contains(name.EraLabel!) || name.Title.Contains(name.Descriptor), name.Title);
         }
     }
+
+    [Fact]
+    public void Bundled_mood_map_keeps_every_mood_stocked_and_skips_unkind_words()
+    {
+        var moods = Bundled("moodmap.json");
+        Assert.All(moods, kv => Assert.True(kv.Value.Length >= 5, kv.Key));
+        string[] never = ["Sobbing", "Wretched", "Neurotic", "Unfriendly", "Lewd", "Smutty", "Satanic", "Nationalist", "Intoxicated", "Grief-stricken", "Foolish", "Tacky", "Corpse-like", "Depressed"];
+        Assert.DoesNotContain(moods.Values.SelectMany(v => v), w => never.Contains(w));
+    }
+
+    [Fact]
+    public void Meloday_names_dont_repeat_recent_ones()
+    {
+        var moods = Bundled("moodmap.json");
+        var eras = Bundled("eramap.json");
+        var now = new DateTime(2026, 9, 28, 21, 0, 0);
+        var tags = new AlbumTags(new HashSet<string> { "Indie Rock" }, new HashSet<string> { "Wistful", "Bittersweet" }, null);
+        var tracks = Enumerable.Range(0, 10).Select(i => T($"{i}", $"Song {i}", "Artist")).ToList();
+        var recent = new List<string>();
+        for (var i = 0; i < 20; i++)
+        {
+            var at = now.AddHours(i * 3);
+            var name = MelodayNaming.Name(MelodayPeriods.At(at), tracks, _ => tags, moods, eras, new Random(7), at, "Alex", recent);
+            var phrase = MelodayNaming.Phrase(name.Title);
+            Assert.DoesNotContain(recent, r => MelodayNaming.Phrase(r).Equals(phrase, StringComparison.OrdinalIgnoreCase));
+            recent.Insert(0, name.Title);
+        }
+    }
+
+    [Theory]
+    [InlineData("Funky", "Funk", true)]
+    [InlineData("Grungy", "Grunge", true)]
+    [InlineData("Alt", "Alternative Rock", true)]
+    [InlineData("Soulful", "Neo-Soul", true)]
+    [InlineData("Wistful", "Indie Rock", false)]
+    [InlineData("Cassette", "Synth-Pop", false)]
+    public void Name_words_that_echo_the_genre_are_caught(string word, string genre, bool clashes) =>
+        Assert.Equal(clashes, MelodayNaming.Clashes(word, genre));
+
+    [Fact]
+    public void Era_and_mood_words_never_echo_the_genre_or_the_time_of_day()
+    {
+        var eras = Bundled("eramap.json");
+        var moods = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase) { ["Funky"] = ["Funky", "Moonlit", "Midnight", "Strutting"] };
+        var morning = new DateTime(2026, 9, 28, 10, 0, 0);
+        var tags = new AlbumTags(new HashSet<string> { "Funk" }, new HashSet<string> { "Funky" }, 1975);
+        var tracks = Enumerable.Range(0, 10).Select(i => T($"{i}", $"Song {i}", "Artist")).ToList();
+        for (var seed = 0; seed < 30; seed++)
+        {
+            var name = MelodayNaming.Name(MelodayPeriods.At(morning), tracks, _ => tags, moods, eras, new Random(seed), morning, "Alex");
+            Assert.Equal("Strutting", name.Descriptor);
+            Assert.DoesNotContain("Funky Funk", name.Title);
+            Assert.True(name.EraLabel is null || !MelodayNaming.Clashes(name.EraLabel, "Funk"), name.EraLabel);
+        }
+    }
+
+    [Fact]
+    public void Words_the_listener_avoids_stay_out_of_built_names()
+    {
+        var eras = new Dictionary<string, string[]> { ["1980s"] = ["Neon", "Cassette"] };
+        var moods = new Dictionary<string, string[]> { ["Dreamy"] = ["Floaty", "Hazy"] };
+        var now = new DateTime(2026, 9, 28, 21, 0, 0);
+        var tags = new AlbumTags(new HashSet<string> { "Synth-Pop" }, new HashSet<string> { "Dreamy" }, 1984);
+        var tracks = Enumerable.Range(0, 10).Select(i => T($"{i}", $"Song {i}", "Artist")).ToList();
+        for (var seed = 0; seed < 20; seed++)
+        {
+            var name = MelodayNaming.Name(MelodayPeriods.At(now), tracks, _ => tags, moods, eras, new Random(seed), now, "Alex", avoidWords: ["neon", "hazy"]);
+            Assert.DoesNotContain("Neon", name.Title);
+            Assert.DoesNotContain("Hazy", name.Title);
+        }
+    }
+
+    [Theory]
+    [InlineData("Meloday for Floaty Cassette Synth-Pop Monday Late Night", "Floaty Cassette Synth-Pop")]
+    [InlineData("Meloday for Wistful Indie Rock Sunday Morning", "Wistful Indie Rock")]
+    public void A_title_phrase_drops_the_day_and_period(string title, string phrase) =>
+        Assert.Equal(phrase, MelodayNaming.Phrase(title));
 
     [Fact]
     public void Bundled_era_map_has_nicknames_for_each_decade()
@@ -136,32 +214,95 @@ public class MelodayTests
         Assert.False(songs.Add(T("9", "Intro", "The xx", "xx (Deluxe Edition)")));
     }
 
+    private static readonly DateTimeOffset MondayNight = new(2026, 9, 28, 21, 0, 0, TimeSpan.Zero);
+    private static readonly MelodayPeriod Night = MelodayPeriods.At(MondayNight.DateTime);
+
+    private static HistoryPlay Heard(string key, DateTimeOffset at, string album = "a1", string artist = "Robyn") => new(key, album, artist, at);
+
+    private static MelodayMoment MomentOf(IEnumerable<HistoryPlay> plays, Func<string, AlbumTags?>? albums = null) =>
+        MelodayMoment.Build(TasteProfile.Build(plays, albums ?? (_ => null), MondayNight), Night, MondayNight);
+
     [Fact]
-    public void Plays_at_this_hour_on_this_weekday_count_most()
+    public void Plays_close_to_this_hour_and_weekday_count_most()
     {
-        var now = new DateTime(2026, 9, 28, 21, 0, 0);
-        var hours = MelodayPeriods.At(now).Hours.ToList();
-        var sameSlot = MelodayProfile.ContextScore(now.AddDays(-7), now, hours);
-        var otherHour = MelodayProfile.ContextScore(now.AddDays(-7).AddHours(-12), now, hours);
-        var otherDay = MelodayProfile.ContextScore(now.AddDays(-4), now, hours);
-        Assert.True(sameSlot > otherHour);
-        Assert.True(sameSlot > otherDay);
-        Assert.Equal(0, MelodayProfile.ContextScore(now.AddDays(-61), now, hours));
+        Assert.Equal(1, MelodayMoment.HourCloseness(21, Night.Hours));
+        Assert.True(MelodayMoment.HourCloseness(19, Night.Hours) > MelodayMoment.HourCloseness(18, Night.Hours));
+        Assert.True(MelodayMoment.HourCloseness(18, Night.Hours) > MelodayMoment.HourCloseness(9, Night.Hours));
+        Assert.True(MelodayMoment.HourCloseness(9, Night.Hours) > 0);
+
+        var today = DayOfWeek.Monday;
+        Assert.Equal(1, MelodayMoment.DayCloseness(DayOfWeek.Monday, today));
+        Assert.True(MelodayMoment.DayCloseness(DayOfWeek.Sunday, today) > MelodayMoment.DayCloseness(DayOfWeek.Thursday, today));
+        Assert.True(MelodayMoment.DayCloseness(DayOfWeek.Thursday, today) > MelodayMoment.DayCloseness(DayOfWeek.Saturday, today));
     }
 
     [Fact]
-    public void Tracks_played_twice_or_more_in_the_slot_define_the_period()
+    public void A_song_that_belongs_to_now_outranks_an_all_day_favourite()
     {
-        var now = new DateTime(2026, 9, 28, 21, 0, 0);
-        var at = new DateTimeOffset(now.AddDays(-7));
-        HistoryPlay P(string key, DateTimeOffset when) => new(key, "a1", "Robyn", when);
-        var plays = new[] { P("1", at), P("1", at.AddDays(-7)), P("2", at), P("3", at.AddDays(-14)) };
-        var tags = new AlbumTags(new HashSet<string> { "Dance Pop" }, new HashSet<string> { "Stylish" }, 2010);
-        var profile = MelodayProfile.Build(MelodayPeriods.At(now), plays, new HashSet<string>(), new HashSet<string>(), _ => tags, now);
-        Assert.Equal(["1"], profile.DefiningKeys);
-        Assert.Equal("Dance Pop", profile.DominantGenre);
-        Assert.Equal("Stylish", profile.DominantMood);
-        Assert.True(profile.EraWeights.ContainsKey("2010s"));
+        var plays = new List<HistoryPlay>();
+        for (var week = 1; week <= 5; week++) plays.Add(Heard("night", MondayNight.AddDays(-7 * week)));
+        for (var day = 1; day <= 20; day++)
+            foreach (var hour in new[] { -12, -8, -4, 0 }) plays.Add(Heard("always", MondayNight.AddDays(-day).AddHours(hour)));
+
+        var moment = MomentOf(plays);
+        Assert.Equal("night", moment.Songs[0]);
+        Assert.True(moment.Track("night") > moment.Track("always"));
+    }
+
+    [Fact]
+    public void A_habit_across_several_nights_outranks_one_binge()
+    {
+        var plays = new List<HistoryPlay>();
+        for (var week = 1; week <= 5; week++) plays.Add(Heard("habit", MondayNight.AddDays(-7 * week)));
+        for (var i = 0; i < 5; i++) plays.Add(Heard("binge", MondayNight.AddDays(-14).AddMinutes(4 * i)));
+
+        var moment = MomentOf(plays);
+        Assert.Equal(5, moment.Habit("habit"));
+        Assert.Equal(1, moment.Habit("binge"));
+        Assert.True(moment.Track("habit") > moment.Track("binge"));
+    }
+
+    [Fact]
+    public void Last_nights_listening_counts_straight_away()
+    {
+        var moment = MomentOf([Heard("new", MondayNight.AddDays(-1)), Heard("old", MondayNight.AddDays(-60))]);
+        Assert.Contains("new", moment.Songs);
+        Assert.True(moment.Track("new") > moment.Track("old"));
+    }
+
+    [Fact]
+    public void The_moment_leans_to_what_is_played_at_this_time()
+    {
+        var night = new AlbumTags(new HashSet<string> { "Dance Pop" }, new HashSet<string> { "Stylish" }, 2010);
+        var morning = new AlbumTags(new HashSet<string> { "Folk" }, new HashSet<string> { "Calm" }, 1970);
+        var plays = new List<HistoryPlay>();
+        for (var day = 1; day <= 6; day++) plays.Add(Heard($"n{day}", MondayNight.AddDays(-day), "night-lp"));
+        for (var day = 1; day <= 12; day++) plays.Add(Heard($"m{day}", MondayNight.AddDays(-day).AddHours(-13), "morning-lp", "Joni"));
+
+        var moment = MomentOf(plays, k => k == "night-lp" ? night : morning);
+        Assert.Equal("Dance Pop", moment.DominantGenre);
+        Assert.Equal("Stylish", moment.DominantMood);
+        Assert.True(moment.Era(2012) > moment.Era(1975));
+        Assert.Equal("Robyn", moment.TopArtists(1)[0]);
+    }
+
+    [Fact]
+    public void An_empty_profile_makes_an_empty_moment()
+    {
+        var moment = MomentOf([]);
+        Assert.Empty(moment.Songs);
+        Assert.Equal("Eclectic", moment.DominantGenre);
+        Assert.Equal(0, moment.Track("anything"));
+    }
+
+    [Fact]
+    public void The_draw_leans_to_high_scores_but_changes_each_time()
+    {
+        var items = Enumerable.Range(0, 100).ToList();
+        double Score(int i) => i >= 90 ? 1 : 0;
+        var top = Enumerable.Range(0, 30).Sum(seed => MelodayCurator.Draw(items, Score, new Random(seed)).Take(10).Count(i => i >= 90));
+        Assert.True(top > 3 * 30, $"{top}"); // at random about one in ten would be high
+        Assert.NotEqual(MelodayCurator.Draw(items, Score, new Random(1)).Take(10), MelodayCurator.Draw(items, Score, new Random(2)).Take(10));
     }
 
     [Fact]

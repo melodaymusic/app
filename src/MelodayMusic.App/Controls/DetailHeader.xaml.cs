@@ -335,10 +335,15 @@ public sealed partial class DetailHeader : UserControl
             SetCompact(false, animate: true);
             return;
         }
-        if (Math.Sign(delta) != Math.Sign(_travel)) _travel = 0;
+        // Once compact, the header stays that way until the list is back at its top: growing on every
+        // scroll up pushed the songs around while someone was reading back through them.
+        if (delta <= 0)
+        {
+            _travel = 0;
+            return;
+        }
         _travel += delta;
         if (_travel > UiScale.Size(24)) SetCompact(true, animate: true);
-        else if (_travel < -UiScale.Size(56)) SetCompact(false, animate: true);
     }
 
     private void SetCompact(bool compact, bool animate)

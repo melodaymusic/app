@@ -502,8 +502,137 @@
         <Setter Property="CornerRadius" Value="{StaticResource MelodayRadiusControl}" />
     </Style>
 
+    <!-- A field that opens a picker (Controls/TimeField): the same rounded rect, fill and edge as every other field. -->
+    <Style x:Key="MelodayFieldButtonStyle" TargetType="Button">
+        <Setter Property="Background" Value="{ThemeResource MelodayFieldFillBrush}" />
+        <Setter Property="BorderBrush" Value="{ThemeResource MelodayFieldEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{ThemeResource MelodayTextPrimaryBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource MelodayFont}" />
+        <Setter Property="FontSize" Value="{StaticResource MelodayFontBody}" />
+        <Setter Property="FontWeight" Value="Medium" />
+        <Setter Property="MinHeight" Value="{StaticResource MelodayControlHeight}" />
+        <Setter Property="Padding" Value="{StaticResource MelodayTextBoxPadding}" />
+        <Setter Property="CornerRadius" Value="{StaticResource MelodayRadiusControl}" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Grid x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
+                                          Padding="{TemplateBinding Padding}"
+                                          HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                          VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource MelodayFieldFillHoverBrush}" />
+                                        <Setter Target="Root.BorderBrush" Value="{ThemeResource MelodayFieldEdgeHoverBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource MelodayFieldFillPressedBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Opacity" Value="0.38" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- The day chips in the Pulse dialogs: round, with a neutral fill when chosen. -->
+    <Style x:Key="MelodayDayToggleStyle" TargetType="ToggleButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{ThemeResource MelodayFieldEdgeBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{ThemeResource MelodayTextSecondaryBrush}" />
+        <Setter Property="FontFamily" Value="{StaticResource MelodayFont}" />
+        <Setter Property="FontSize" Value="{StaticResource MelodayFontBody}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Width" Value="{StaticResource MelodayButtonS}" />
+        <Setter Property="Height" Value="{StaticResource MelodayButtonS}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="FocusVisualMargin" Value="-3" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="ToggleButton">
+                    <Grid x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <Border x:Name="Overlay" Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}" helpers:Anim.Fade="True" />
+                        <ContentPresenter x:Name="Presenter" Content="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                          FontFamily="{TemplateBinding FontFamily}" FontSize="{TemplateBinding FontSize}" FontWeight="{TemplateBinding FontWeight}"
+                                          HorizontalContentAlignment="Center" VerticalContentAlignment="Center" />
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Overlay.Background" Value="{ThemeResource MelodayHoverOverlayBrush}" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource MelodayTextPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Overlay.Background" Value="{ThemeResource MelodayPressedOverlayBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource MelodaySubtleFillBrush}" />
+                                        <Setter Target="Root.BorderBrush" Value="Transparent" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource MelodayTextPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource MelodaySubtleFillBrush}" />
+                                        <Setter Target="Root.BorderBrush" Value="Transparent" />
+                                        <Setter Target="Overlay.Background" Value="{ThemeResource MelodayHoverOverlayBrush}" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource MelodayTextPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="CheckedPressed">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Background" Value="{ThemeResource MelodaySubtleFillBrush}" />
+                                        <Setter Target="Root.BorderBrush" Value="Transparent" />
+                                        <Setter Target="Overlay.Background" Value="{ThemeResource MelodayPressedOverlayBrush}" />
+                                        <Setter Target="Presenter.Foreground" Value="{ThemeResource MelodayTextPrimaryBrush}" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Disabled">
+                                    <VisualState.Setters>
+                                        <Setter Target="Root.Opacity" Value="0.38" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style TargetType="NumberBox">
         <Setter Property="helpers:EditorChrome.Neutral" Value="True" />
+        <Setter Property="helpers:NumberWheel.ScrollsPage" Value="True" />
         <Setter Property="SpinButtonPlacementMode" Value="Compact" />
         <Setter Property="FontFamily" Value="{StaticResource MelodayFont}" />
         <Setter Property="FontSize" Value="{StaticResource MelodayFontBody}" />

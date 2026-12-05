@@ -14,6 +14,7 @@
         </Grid>
         <Border x:Name="DimLayer" />
         <Border x:Name="FillLayer" Opacity="0" />
+        <local:HaloGlow x:Name="GlowLayer" />
 
         <local:FadedArtwork x:Name="HeaderLayer" FadeLeft="0" FadeTop="0" FadeBottom="0.7" />
         <Border x:Name="HeaderShade" Height="680" VerticalAlignment="Top" Opacity="0">

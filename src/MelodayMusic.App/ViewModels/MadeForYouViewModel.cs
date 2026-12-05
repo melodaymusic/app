@@ -118,6 +118,9 @@ public sealed partial class MadeForYouViewModel : ViewModelBase
         top.AddRange(Take(all, 3));
         Add("made.top", "Top Picks", "Meloday first, then the mixes that fit you best right now", top, style: CardStyle.ColourBoard);
 
+        Add("made.weekly", "Your Week", "What you can't stop playing, old favourites you haven't heard in a while, and songs you've never played. New every Monday",
+            Take(_made.On(PlaylistShelf.Rotation), 3));
+
         Add("made.artists", "More for You", "Built around the artists you play most",
             Take(artistMixes, 10));
 

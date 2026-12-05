@@ -212,7 +212,8 @@ public static class NicheMixes
         int count = 18,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? artistMoods = null,
         IReadOnlyList<HistoryPlay>? history = null,
-        IReadOnlyDictionary<string, NicheEnergy>? energy = null)
+        IReadOnlyDictionary<string, NicheEnergy>? energy = null,
+        MelodayMoment? moment = null)
     {
         if (count <= 0) return [];
         var tracks = recent.ToList();
@@ -263,9 +264,13 @@ public static class NicheMixes
             if (energy?.TryGetValue(track.RatingKey, out var band) == true && band != NicheEnergy.Any)
                 Add(anchor with { Energy = band }, track, artist, weight * 0.92);
 
+            // A song belongs to this part of the day when the taste profile says so; without one, any play at this time counts.
+            if (moment is not null && moment.Track(track.RatingKey) is var fit && fit >= MomentFit)
+                Add(anchor with { Context = currentPeriod.Name }, track, artist, weight * (0.6 + fit));
+
             if (historyByTrack.TryGetValue(track.RatingKey, out var plays))
             {
-                if (plays.Any(p => currentPeriod.Hours.Contains(p.ViewedAt.LocalDateTime.Hour)))
+                if (moment is null && plays.Any(p => currentPeriod.Hours.Contains(p.ViewedAt.LocalDateTime.Hour)))
                     Add(anchor with { Context = currentPeriod.Name }, track, artist, weight);
                 if (plays.Any(p => DayContext(p.ViewedAt) == dayContext))
                     Add(anchor with { Context = dayContext }, track, artist, weight * 0.9);
@@ -404,6 +409,9 @@ public static class NicheMixes
         return pairs.Values.Where(p => p.Count >= 2).OrderByDescending(p => p.Count)
             .Take(10).Select(p => (IReadOnlyList<string>)[p.A, p.B]).ToList();
     }
+
+    /// <summary>How much a song must belong to now (see <see cref="MelodayMoment"/>) to count towards a mix for this part of the day.</summary>
+    public const double MomentFit = 0.15;
 
     private static string DayContext(DateTimeOffset at) =>
         at.LocalDateTime.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "Weekend" : "Weekday";

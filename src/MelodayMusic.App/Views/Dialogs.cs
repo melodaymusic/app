@@ -40,7 +40,8 @@ internal static class Dialogs
                 for (var node = Microsoft.UI.Xaml.Input.FocusManager.GetFocusedElement(dialog.XamlRoot) as DependencyObject;
                      node is not null && !ReferenceEquals(node, dialog); node = VisualTreeHelper.GetParent(node))
                 {
-                    if (node is TextBox { AcceptsReturn: true } or RichEditBox or ComboBox
+                    // A number field commits its value on Enter; the dialog stays open.
+                    if (node is TextBox { AcceptsReturn: true } or RichEditBox or ComboBox or NumberBox
                         or Microsoft.UI.Xaml.Controls.Primitives.ButtonBase
                         or AutoSuggestBox { IsSuggestionListOpen: true }) return;
                 }
@@ -57,8 +58,32 @@ internal static class Dialogs
                     e.Handled = true;
                 }
             };
+            // WinUI restyles a default button with its rectangular accent style, so a dialog that later asks for one keeps
+            // the capsule styles: Enter already presses the primary button, and a Close default becomes Enter-to-close.
+            dialog.RegisterPropertyChangedCallback(ContentDialog.DefaultButtonProperty, (_, _) =>
+            {
+                if (dialog.DefaultButton == ContentDialogButton.None) return;
+                if (dialog.DefaultButton == ContentDialogButton.Close) PreferClose(dialog);
+                dialog.DefaultButton = ContentDialogButton.None;
+            });
         }
         return dialog;
+    }
+
+    /// <summary>A round day chip for the Pulse dialogs' "Selected days", with the day's initial.</summary>
+    public static Microsoft.UI.Xaml.Controls.Primitives.ToggleButton DayToggle(DayOfWeek day, bool isChecked)
+    {
+        var toggle = new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton
+        {
+            Content = day.ToString()[..1],
+            Tag = day,
+            IsChecked = isChecked,
+            Style = (Style)Application.Current.Resources["MelodayDayToggleStyle"],
+        };
+        var name = System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(day);
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(toggle, name);
+        ToolTipService.SetToolTip(toggle, name);
+        return toggle;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ContentDialog, object> CloseOnEnter = [];

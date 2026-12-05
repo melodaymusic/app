@@ -80,8 +80,10 @@ public static class DominantColor
 
     public static uint ForPageFill(uint rgb, bool darkText = false)
     {
-        var result = rgb & 0xFFFFFF;
-        var (h, s, l) = ToHsl(result);
+        var (h, s, l) = ToHsl(rgb & 0xFFFFFF);
+        // A whole page of the artwork's own colour glares, so the fill keeps its hue but not its full saturation.
+        s = Math.Min(s, darkText ? 0.42 : 0.46);
+        var result = FromHsl(h, s, l);
         if (darkText)
         {
             while (Luminance(result) < 0.35 && l < 0.97)
@@ -91,7 +93,7 @@ public static class DominantColor
             }
             return result;
         }
-        while (Luminance(result) > 0.18 && l > 0.03)
+        while (Luminance(result) > 0.11 && l > 0.03)
         {
             l -= 0.02;
             result = FromHsl(h, s, l);

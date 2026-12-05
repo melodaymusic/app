@@ -43,6 +43,27 @@ public sealed class AppSettings
     public bool RemoteControl { get; set; }
     public bool TrackNotifications { get; set; } = true;
     public bool ShowTrends { get; set; } = true;
+    // Listening stickers already seen; any other earned sticker shows as new.
+    public List<string> SeenStickers { get; set; } = [];
+    // Where stickers sit in the Sticker Album after you move them: x and y as fractions of the page width.
+    public Dictionary<string, double[]> StickerAlbumSpots { get; set; } = new();
+
+    // The names these had when stickers were pins. Read once from an older settings file and never written back.
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonPropertyName("SeenPins")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal List<string>? OldSeenPins
+    {
+        get => null;
+        set { if (value is { Count: > 0 } && SeenStickers.Count == 0) SeenStickers = value; }
+    }
+
+    [System.Text.Json.Serialization.JsonInclude, System.Text.Json.Serialization.JsonPropertyName("PinBoardSpots")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal Dictionary<string, double[]>? OldPinBoardSpots
+    {
+        get => null;
+        set { if (value is { Count: > 0 } && StickerAlbumSpots.Count == 0) StickerAlbumSpots = value; }
+    }
     public double TasteAdventure { get; set; } = Taste.TasteEngine.DefaultAdventure;
     public bool LyricsFallback { get; set; } = true;
     public string? LibraryVersion { get; set; }
@@ -76,6 +97,9 @@ public sealed class AppSettings
     public bool MusicBrainzCatalogue { get; set; }
     public bool ListenBrainzScrobble { get; set; }
     public bool LastFmPlexPlaylist { get; set; }
+    /// <summary>Last.fm answered "Pro Required" for its charts with this key, so every chart feature is off until a check says otherwise.</summary>
+    public bool LastFmChartsNeedPro { get; set; }
+    public DateTimeOffset LastFmChartsCheckedAt { get; set; }
     public bool CanadianBroadcast { get; set; }
     public Dictionary<string, string> LastFmPlaylistKeys { get; set; } = [];
     [System.Text.Json.Serialization.JsonConverter(typeof(VisualizerSettingConverter))]

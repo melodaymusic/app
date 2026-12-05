@@ -11,7 +11,36 @@ namespace MelodayMusic.ViewModels;
 
 public sealed record RecapStat(string Value, string Label);
 
-public sealed record TraitCard(string Icon, string Name, string Description);
+// One sticker in the Stickers list. When says when it was earned; a sticker still to earn shows how close you've come.
+public sealed record StickerTile(string Id, string Name, string Image, string Detail, string When, bool Earned, bool IsNew,
+    double Progress = 0, string ProgressText = "", bool HasBar = false)
+{
+    public static string ImageFor(string id, bool earned) => earned ? $"ms-appx:///Assets/Stickers/{id}.png" : $"ms-appx:///Assets/Stickers/Locked/{id}.png";
+
+    public Uri ImageUri => new(Image);
+    public double NameOpacity => Earned ? 1 : 0.75;
+    public Microsoft.UI.Xaml.Visibility NewVisibility => IsNew ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public Microsoft.UI.Xaml.Visibility WhenVisibility => When.Length == 0 ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
+    public Microsoft.UI.Xaml.Visibility ProgressVisibility => ProgressText.Length == 0 ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
+    public Microsoft.UI.Xaml.Visibility BarVisibility => HasBar ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
+    public string AutomationName => $"{Name}, {(IsNew ? "new sticker" : Earned ? When : "not earned yet")}. {Detail} {ProgressText}".Trim();
+}
+
+public sealed record StickerGroup(string Title, string Count, IReadOnlyList<StickerTile> Stickers);
+
+// A holographic sticker: an album of the month or artist of the year, with its cover or photo.
+public sealed record HoloTile(string Key, string Title, string Period, string Detail, string? Art, MediaItem Target)
+{
+    public string AutomationName => $"{Title}, {Period}. {Detail}";
+}
+
+// What a sticker's details show: the sticker, when it was earned or how close you are, and the songs, albums or artists
+// that earned it.
+public sealed record StickerDetails(BadgeInfo Info, StickerRecord? Record, string Heading, IReadOnlyList<Track> Tracks, IReadOnlyList<Album> Albums,
+    IReadOnlyList<(Artist Artist, string Note)> Artists)
+{
+    public bool Earned => Record is { Earned: true };
+}
 
 public sealed record HighlightTile(string Icon, string Label, string Value, string Detail, string? Art = null)
 {
@@ -23,12 +52,20 @@ public sealed partial class TrendsViewModel : ObservableObject
 {
     private static readonly Dictionary<string, MediaItem> Items = new(StringComparer.Ordinal);
     private readonly ListeningLog _log;
+    private readonly TrackFactsStore _facts;
     private readonly PlexSession _session;
+    private readonly Core.Settings.SettingsStore _settings;
+    // Stickers that were new when this visit began keep their dot until the next visit, even if the album reloads.
+    private readonly HashSet<string> _newThisVisit = new(StringComparer.Ordinal);
+    private StickerBook _book = StickerBook.Empty;
+    private bool _stickersShownThisVisit;
     private int _version;
 
-    public TrendsViewModel(ListeningLog log, PlexSession session)
+    public TrendsViewModel(ListeningLog log, TrackFactsStore facts, PlexSession session, Core.Settings.SettingsStore settings)
     {
         _log = log;
+        _facts = facts;
+        _settings = settings;
         _session = session;
         SelectedPeriod = Periods[0];
     }
@@ -39,6 +76,8 @@ public sealed partial class TrendsViewModel : ObservableObject
         new("month", "This Month", "Calendar"),
         new("year", "This Year", "Calendar"),
         new("all", "All Time", "History"),
+        new("stickers", "Stickers", "Sticker"),
+        new("album", "Sticker Album", "BookOpen"),
     ];
 
     [ObservableProperty] public partial ChipTab SelectedPeriod { get; set; }
@@ -50,8 +89,10 @@ public sealed partial class TrendsViewModel : ObservableObject
     [ObservableProperty] public partial string ChangeText { get; set; } = string.Empty;
     [ObservableProperty] public partial string ChangeIcon { get; set; } = "ArrowUp";
     [ObservableProperty] public partial bool HasChange { get; set; }
-    [ObservableProperty] public partial bool HasTraits { get; set; }
-    [ObservableProperty] public partial string TraitsNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool IsStickerList { get; set; }
+    [ObservableProperty] public partial bool IsStickerAlbum { get; set; }
+    [ObservableProperty] public partial bool IsOverview { get; set; } = true;
+    [ObservableProperty] public partial string StickersTitle { get; set; } = string.Empty;
     [ObservableProperty] public partial string TopArtistsNote { get; set; } = string.Empty;
     [ObservableProperty] public partial string TopAlbumsNote { get; set; } = string.Empty;
     [ObservableProperty] public partial string TopSongsNote { get; set; } = string.Empty;
@@ -75,7 +116,18 @@ public sealed partial class TrendsViewModel : ObservableObject
     public uint CalendarColour { get; } = Shade("Turquoise");
 
     public ObservableCollection<RecapStat> Recap { get; } = [];
-    public ObservableCollection<TraitCard> Traits { get; } = [];
+    public ObservableCollection<StickerGroup> StickerGroups { get; } = [];
+    public ObservableCollection<HoloTile> AlbumHolos { get; } = [];
+    public ObservableCollection<HoloTile> ArtistHolos { get; } = [];
+    [ObservableProperty] public partial bool HasAlbumHolos { get; set; }
+    [ObservableProperty] public partial bool HasArtistHolos { get; set; }
+
+    // Raised after the stickers list fills; true the first time in a visit, when the stickers should pop in.
+    public event EventHandler<bool>? StickersFilled;
+
+    // Raised with what goes in the Sticker Album, and whether the stickers should pop in (the first time in a visit).
+    public event EventHandler<(IReadOnlyList<Controls.AlbumSticker> Stickers, bool Pop)>? StickerAlbumReady;
+    private bool _albumShownThisVisit;
     public ObservableCollection<HighlightTile> Highlights { get; } = [];
     public ObservableCollection<MediaItem> TopArtists { get; } = [];
     public ObservableCollection<MediaItem> TopAlbums { get; } = [];
@@ -98,7 +150,7 @@ public sealed partial class TrendsViewModel : ObservableObject
     {
         "month" => TrendPeriod.Month,
         "year" => TrendPeriod.Year,
-        "all" => TrendPeriod.AllTime,
+        "all" or "stickers" or "album" => TrendPeriod.AllTime,
         _ => TrendPeriod.Week,
     };
 
@@ -114,9 +166,19 @@ public sealed partial class TrendsViewModel : ObservableObject
             var plays = _log.Plays();
             var today = DateOnly.FromDateTime(now.DateTime);
             var days = ListeningTrends.Daily(plays, today.AddDays(-7 * 53), today);
-            return (ListeningTrends.Build(plays, period, now), days, Streaks(days, today));
+            return (ListeningTrends.Build(plays, period, now, _log.Skips(), _facts.Snapshot()), days, Streaks(days, today));
         });
         if (version != _version) return;
+        IsStickerList = SelectedPeriod?.Key == "stickers";
+        IsStickerAlbum = SelectedPeriod?.Key == "album";
+        IsOverview = !IsStickerList && !IsStickerAlbum;
+        if (!IsOverview)
+        {
+            ShowStickers(report);
+            await ResolveHolosAsync(report, now, version);
+            if (version == _version && IsStickerAlbum) FillStickerAlbum();
+            return;
+        }
         Apply(report, calendar, streak, now);
         await ResolveAsync(report, version);
     }
@@ -143,11 +205,6 @@ public sealed partial class TrendsViewModel : ObservableObject
         Recap.Add(new($"{r.Albums:N0}", r.Albums == 1 ? "Album" : "Albums"));
         if (r.Period != TrendPeriod.AllTime) Recap.Add(new($"{r.NewArtists:N0}", r.NewArtists == 1 ? "New artist" : "New artists"));
         Recap.Add(new($"{r.ActiveDays:N0}", r.ActiveDays == 1 ? "Day listened" : "Days listened"));
-
-        Traits.Clear();
-        foreach (var t in r.Traits) Traits.Add(new(t.Icon, t.Name, t.Description));
-        HasTraits = Traits.Count > 0;
-        TraitsNote = HasTraits ? "What stands out about your listening" : $"Play {ListeningTrends.TraitMinimum} songs {name.ToLowerInvariant()} to see what stands out.";
 
         TopArtistsNote = r.TopArtists.FirstOrDefault() is { } a ? $"{a.Name} leads with {Count(a.Plays, "play")} and {Time(a.Seconds)}" : "";
         TopAlbumsNote = r.TopAlbums.FirstOrDefault() is { } al ? $"Your number one was played {Count(al.Plays, "time")}" : "";
@@ -204,6 +261,136 @@ public sealed partial class TrendsViewModel : ObservableObject
         Footnote = r.HasEstimates
             ? "Kept on this PC. Songs from your Plex history before Meloday Music kept count are timed at a typical song's length."
             : "Kept on this PC from what you play.";
+    }
+
+    public void BeginVisit()
+    {
+        _newThisVisit.Clear();
+        _stickersShownThisVisit = false;
+        _albumShownThisVisit = false;
+    }
+
+    private void FillStickerAlbum()
+    {
+        var stickers = new List<Controls.AlbumSticker>();
+        var earned = _book.Records.Where(r => r.Earned).ToList();
+        foreach (var r in earned)
+            stickers.Add(new Controls.AlbumSticker(r.Info.Id, $"{r.Info.Name}\n{r.Unlock!.Description}\nEarned {r.Unlock.When}", StickerTile.ImageFor(r.Info.Id, true), null, Controls.StickerShape.Sticker));
+        foreach (var b in AlbumHolos)
+            stickers.Add(new Controls.AlbumSticker(b.Key, $"{b.Title}\nAlbum of the Month, {b.Period} · {b.Detail}", null, b.Art, Controls.StickerShape.AlbumHolo));
+        foreach (var b in ArtistHolos)
+            stickers.Add(new Controls.AlbumSticker(b.Key, $"{b.Title}\nArtist of the Year, {b.Period} · {b.Detail}", null, b.Art, Controls.StickerShape.ArtistHolo));
+        Summary = $"Sticker Album · {earned.Count} of {Badges.All.Count} stickers" + (stickers.Count > earned.Count ? $" · {stickers.Count - earned.Count} holographic" : "");
+        StickerAlbumReady?.Invoke(this, (stickers, !_albumShownThisVisit));
+        _albumShownThisVisit = true;
+    }
+
+    public IReadOnlyDictionary<string, (double X, double Y)> AlbumSpots =>
+        _settings.Current.StickerAlbumSpots.Where(s => s.Value is { Length: 2 })
+            .ToDictionary(s => s.Key, s => (s.Value[0], s.Value[1]), StringComparer.Ordinal);
+
+    public void SaveAlbumSpots(IReadOnlyDictionary<string, (double X, double Y)> spots)
+    {
+        _settings.Current.StickerAlbumSpots = spots.ToDictionary(s => s.Key, s => new[] { Math.Round(s.Value.X, 4), Math.Round(s.Value.Y, 4) });
+        _settings.Save();
+    }
+
+    public HoloTile? HoloFor(string key) => AlbumHolos.Concat(ArtistHolos).FirstOrDefault(b => b.Key == key);
+
+    private static readonly IReadOnlyDictionary<BadgeGroup, string> GroupTitles = new Dictionary<BadgeGroup, string>
+    {
+        [BadgeGroup.When] = "When You Listen",
+        [BadgeGroup.Who] = "Who You Listen To",
+        [BadgeGroup.What] = "What You Play",
+        [BadgeGroup.Era] = "Eras and Sounds",
+        [BadgeGroup.How] = "How You Play",
+    };
+
+    private static StickerTile TileFor(StickerRecord r, bool isNew)
+    {
+        if (r.Unlock is { } unlock)
+            return new StickerTile(r.Info.Id, r.Info.Name, StickerTile.ImageFor(r.Info.Id, true), unlock.Description, $"Earned {unlock.When}", true, isNew);
+        return new StickerTile(r.Info.Id, r.Info.Name, StickerTile.ImageFor(r.Info.Id, false), r.Info.HowToEarn, string.Empty, false, false,
+            r.Progress?.Fraction ?? 0, r.Progress?.Text ?? string.Empty, r.Progress?.Fraction is not null);
+    }
+
+    private void ShowStickers(TrendReport report)
+    {
+        _book = report.Stickers;
+        var records = _book.Records;
+        var seen = _settings.Current.SeenStickers.ToHashSet(StringComparer.Ordinal);
+        var fresh = records.Where(r => r.Earned && !seen.Contains(r.Info.Id)).Select(r => r.Info.Id).ToList();
+        _newThisVisit.UnionWith(fresh);
+        if (fresh.Count > 0)
+        {
+            _settings.Current.SeenStickers = [.. seen.Concat(fresh).Order(StringComparer.Ordinal)];
+            _settings.Save();
+        }
+
+        StickerGroups.Clear();
+        foreach (var group in records.GroupBy(r => r.Info.Group))
+        {
+            var stickers = group.OrderByDescending(r => r.Earned).ThenByDescending(r => r.Progress?.Fraction ?? 0).Select(r => TileFor(r, _newThisVisit.Contains(r.Info.Id))).ToList();
+            StickerGroups.Add(new StickerGroup(GroupTitles[group.Key], $"{stickers.Count(p => p.Earned)} of {stickers.Count}", stickers));
+        }
+
+        var earned = _book.Earned;
+        StickersTitle = $"{earned} of {Badges.All.Count} Stickers";
+        Summary = earned == 0 ? "Stickers · Play some music to earn your first sticker"
+            : $"Stickers · {earned} of {Badges.All.Count} collected" + (_newThisVisit.Count > 0 ? $" · {_newThisVisit.Count} new" : "");
+        StickersFilled?.Invoke(this, !_stickersShownThisVisit);
+        _stickersShownThisVisit = true;
+    }
+
+    private async Task ResolveHolosAsync(TrendReport report, DateTimeOffset now, int version)
+    {
+        if (report.BadgeContext is not { } context) return;
+        var holos = await Task.Run(() => Badges.Holos(context, now));
+        await FetchAsync(holos.Select(b => b.Kind == HoloKind.AlbumOfTheMonth ? b.Key : b.ExampleTrack));
+        if (version != _version) return;
+        AlbumHolos.Clear();
+        ArtistHolos.Clear();
+        foreach (var b in holos)
+        {
+            if (b.Kind == HoloKind.AlbumOfTheMonth && Items.GetValueOrDefault(b.Key) is Album album)
+                AlbumHolos.Add(new HoloTile($"album:{b.Period:yyyy-MM}", album.Title, b.Period.ToString("MMMM yyyy"), Count(b.Plays, "play"), album.Thumb, album));
+            else if (b.Kind == HoloKind.ArtistOfTheYear && Items.GetValueOrDefault(b.ExampleTrack) is Track { ArtistRatingKey: { Length: > 0 } artistKey } track)
+                ArtistHolos.Add(new HoloTile($"artist:{b.Period.Year}", b.Name, b.Period.Year.ToString(), Count(b.Plays, "play"), track.ArtistThumb,
+                    new Artist { RatingKey = artistKey, Title = b.Name, Thumb = track.ArtistThumb }));
+        }
+        HasAlbumHolos = AlbumHolos.Count > 0;
+        HasArtistHolos = ArtistHolos.Count > 0;
+    }
+
+    public async Task<StickerDetails> DetailsAsync(string id)
+    {
+        var info = Badges.Info(id);
+        var record = _book.Records.FirstOrDefault(r => r.Info.Id == id);
+        if (record?.Unlock is not { } unlock)
+            return new StickerDetails(info, record, string.Empty, [], [], []);
+        var evidence = unlock.Evidence;
+        await FetchAsync(evidence.Tracks.Concat(evidence.Albums).Concat(evidence.Artists.Select(a => a.ExampleTrack)));
+        var tracks = evidence.Tracks.Select(k => Items.GetValueOrDefault(k)).OfType<Track>().ToList();
+        var albums = evidence.Albums.Select(k => Items.GetValueOrDefault(k)).OfType<Album>().ToList();
+        var artists = evidence.Artists
+            .Select(a => Items.GetValueOrDefault(a.ExampleTrack) is Track { ArtistRatingKey: { Length: > 0 } key } t
+                ? (new Artist { RatingKey = key, Title = a.Name, Thumb = t.ArtistThumb }, a.Note) : ((Artist, string)?)null)
+            .OfType<(Artist, string)>().ToList();
+        return new StickerDetails(info, record, evidence.Heading, tracks, albums, artists);
+    }
+
+    private async Task FetchAsync(IEnumerable<string> keys)
+    {
+        if (_session.Client is not { } client) return;
+        var missing = keys.Where(k => !string.IsNullOrEmpty(k) && !Items.ContainsKey(k)).Distinct().ToList();
+        if (missing.Count == 0) return;
+        try
+        {
+            foreach (var item in await client.GetItemsAsync(missing)) Items[item.RatingKey] = item;
+        }
+        catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException)
+        {
+        }
     }
 
     private async Task ResolveAsync(TrendReport r, int version)

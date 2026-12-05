@@ -312,7 +312,7 @@ public sealed partial class SettingsPage : Page
 
     private void OnResetHome(object sender, RoutedEventArgs e) => Layout.Reset();
 
-    private async void OnSupport(object sender, RoutedEventArgs e) => await Windows.System.Launcher.LaunchUriAsync(new Uri("https://ko-fi.com/dvdbsh"));
+    private async void OnSupport(object sender, RoutedEventArgs e) => await Windows.System.Launcher.LaunchUriAsync(new Uri("https://ko-fi.com/melodaymusic"));
 
     protected override void OnNavigatedTo(NavigationEventArgs e)
     {

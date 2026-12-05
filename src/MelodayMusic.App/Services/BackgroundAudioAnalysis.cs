@@ -175,12 +175,17 @@ public sealed class BackgroundAudioAnalysis : IDisposable
                             _nextSweep = DateTimeOffset.UtcNow.AddMinutes(15);
                             break;
                         }
-                        PagedResult<Track> page;
-                        using (PlexServerClient.Uncached()) page = await client.GetTracksAsync(section.Key, _cursor, 100, "titleSort", ct);
+                        var (items, end, unreachable) = await PageAsync(client, section.Key, _cursor, ct);
                         if (ct.IsCancellationRequested || _session.Client != client) break;
-                        foreach (var t in page.Items) _page.Enqueue(t);
-                        _reachedEnd = page.Items.Count < 100;
-                        _cursor = _reachedEnd ? 0 : _cursor + page.Items.Count;
+                        if (unreachable)
+                        {
+                            _nextSweep = DateTimeOffset.UtcNow.AddMinutes(2);
+                            Report("Library unavailable · retrying automatically");
+                            break;
+                        }
+                        foreach (var t in items) _page.Enqueue(t);
+                        _reachedEnd = end;
+                        _cursor = _reachedEnd ? 0 : _cursor + SweepPage;
                         if (_page.Count == 0) break;
                     }
                     track = _page.Dequeue();
@@ -205,6 +210,56 @@ public sealed class BackgroundAudioAnalysis : IDisposable
             catch (Exception) { }
             _working = false;
         }
+    }
+
+    private const int SweepPage = 100;
+    private const int InventoryPage = 500;
+    private bool _steppedOver;
+
+    // One page of the library sweep. Plex fails a whole page when a single item in it is broken, and retrying the
+    // same page every tick flooded the log, so a failed page is read again in smaller steps and whatever still won't
+    // load is stepped over. Those songs are still analysed when they're played.
+    private async Task<(List<Track> Items, bool End, bool Unreachable)> PageAsync(PlexServerClient client, string section, int start, CancellationToken ct,
+        int size = SweepPage)
+    {
+        async Task<IReadOnlyList<Track>?> Read(int at, int size)
+        {
+            try
+            {
+                using (PlexServerClient.Uncached()) return (await client.GetTracksAsync(section, at, size, "titleSort", ct)).Items;
+            }
+            catch (PlexException) when (!ct.IsCancellationRequested) { return null; }
+        }
+
+        if (await Read(start, size) is { } page) return (page.ToList(), page.Count < size, false);
+        var items = new List<Track>();
+        var skipped = 0;
+        var anyRead = false;
+        for (var at = start; at < start + size; at += 10)
+        {
+            if (await Read(at, 10) is { } chunk)
+            {
+                anyRead = true;
+                items.AddRange(chunk);
+                if (chunk.Count < 10) return (items, true, false);
+                continue;
+            }
+            for (var one = at; one < at + 10; one++)
+            {
+                if (await Read(one, 1) is not { } single) { skipped++; continue; }
+                anyRead = true;
+                if (single.Count == 0) return (items, true, false);
+                items.AddRange(single);
+            }
+            // Nothing at all would load: Plex is down rather than one song being broken.
+            if (!anyRead) return ([], false, true);
+        }
+        if (skipped > 0)
+        {
+            _steppedOver = true;
+            _log.LogWarning("Background audio analysis: stepped over {Count} songs Plex couldn't list (from position {Start})", skipped, start);
+        }
+        return (items, false, false);
     }
 
     private async Task LearnAsync(Track track, CancellationToken ct)
@@ -275,27 +330,32 @@ public sealed class BackgroundAudioAnalysis : IDisposable
         var seen = new HashSet<string>();
         try
         {
+            _steppedOver = false;
             for (var offset = 0; ;)
             {
-                PagedResult<Track> page;
-                using (PlexServerClient.Uncached()) page = await client.GetTracksAsync(section.Key, offset, 500, "titleSort", ct);
+                var (items, end, unreachable) = await PageAsync(client, section.Key, offset, ct, InventoryPage);
                 if (ct.IsCancellationRequested || _session.Client != client) return;
-                if (page.TotalSize is { } total) _total = total;
-                var found = await ReadCachedAsync(page.Items, ct);
+                if (unreachable) throw new PlexException("Plex couldn't list the library");
+                var found = await ReadCachedAsync(items, ct);
                 if (ct.IsCancellationRequested || _session.Client != client) return;
                 foreach (var (track, head, tail, _) in found)
                 {
                     seen.Add(track.RatingKey);
                     Observe(track, head, tail);
                 }
+                _total = Math.Max(_total, seen.Count);
                 Report();
-                offset += page.Items.Count;
-                if (page.Items.Count == 0 || !page.HasMore) break;
+                offset += InventoryPage;
+                if (end) break;
                 await Task.Delay(100, ct);
             }
-            foreach (var removed in _coverage.Keys.Where(k => !seen.Contains(k)).ToArray()) _coverage.Remove(removed);
+            // Songs Plex couldn't list are still in the library, so nothing is forgotten on a pass that stepped over some.
+            if (!_steppedOver)
+            {
+                foreach (var removed in _coverage.Keys.Where(k => !seen.Contains(k)).ToArray()) _coverage.Remove(removed);
+                _engine.Reconcile(seen, _scope ?? string.Empty);
+            }
             _total = seen.Count;
-            _engine.Reconcile(seen, _scope ?? string.Empty);
             _inventoryKnown = true;
             Report(_total == 0 ? "Your library has no tracks" : null);
             _log.LogInformation("Audio analysis coverage: {Complete}/{Total} tracks, {Partial} partial, {Percent:0.0}%", Summary.Complete, Summary.Total, Summary.Partial, Summary.Percent);

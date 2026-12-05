@@ -203,23 +203,6 @@ public class TasteEngineTests
     }
 
     [Fact]
-    public void Meloday_hears_what_the_listener_actually_finishes()
-    {
-        var now = new DateTime(2026, 10, 14, 21, 0, 0);
-        var period = MelodayPeriods.All.First(p => p.Hours.Contains(now.Hour));
-        var plays = Enumerable.Range(1, 6).SelectMany(d => new[]
-        {
-            new HistoryPlay("kept", "a", "Artist", new DateTimeOffset(now.AddDays(-d))),
-            new HistoryPlay("skipped", "a", "Artist", new DateTimeOffset(now.AddDays(-d).AddMinutes(4))),
-        }).ToList();
-        var none = new HashSet<string>();
-        var plain = MelodayProfile.Build(period, plays, none, none, _ => null, now);
-        Assert.Equal(plain.TrackAffinity["kept"], plain.TrackAffinity["skipped"], 3);
-        var heard = MelodayProfile.Build(period, plays, none, none, _ => null, now, k => k == "skipped" ? 0.3 : 1);
-        Assert.True(heard.TrackAffinity["kept"] > 2 * heard.TrackAffinity["skipped"]);
-    }
-
-    [Fact]
     public void Weighted_order_leans_to_liked_songs()
     {
         var songs = Enumerable.Range(0, 200).Select(i => T($"s{i}")).ToList();

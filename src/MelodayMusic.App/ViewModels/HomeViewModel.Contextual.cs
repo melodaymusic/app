@@ -9,6 +9,7 @@ namespace MelodayMusic.ViewModels;
 
 public sealed partial class HomeViewModel
 {
+    private static readonly TimeSpan TasteWait = TimeSpan.FromSeconds(10);
     private DateTime _contextualLoadedAt;
     private int _contextualVersion = -1;
     private DateTimeOffset? _contextualContext;
@@ -58,6 +59,13 @@ public sealed partial class HomeViewModel
                 return (await client.GetItemsAsync(keys)).OfType<Album>().Take(take).ToList();
             }
 
+            async Task<IReadOnlyList<Album>> AlbumsByKey(IReadOnlyList<string> keys, int take = 10)
+            {
+                if (keys.Count == 0) return [];
+                var rank = keys.Select((k, i) => (k, i)).ToDictionary(x => x.k, x => x.i, StringComparer.Ordinal);
+                return (await client.GetItemsAsync(keys)).OfType<Album>().OrderBy(a => rank.GetValueOrDefault(a.RatingKey, int.MaxValue)).Take(take).ToList();
+            }
+
             IReadOnlyList<(Playlist Playlist, IReadOnlyList<Track> Tracks)> playlistSamples = [];
             try
             {
@@ -72,12 +80,14 @@ public sealed partial class HomeViewModel
             {
             }
 
-            IReadOnlyList<Playlist> PlaylistsFor(IEnumerable<HistoryPlay> source)
-            {
-                var artists = source.Select(p => p.Artist).Where(a => !string.IsNullOrWhiteSpace(a))
+            IReadOnlyList<Playlist> PlaylistsFor(IEnumerable<HistoryPlay> source) =>
+                PlaylistsForArtists(source.Select(p => p.Artist).Where(a => !string.IsNullOrWhiteSpace(a))
                     .Select(a => a!.Trim()).GroupBy(a => a, StringComparer.OrdinalIgnoreCase)
-                    .OrderByDescending(g => g.Count()).Take(16).Select(g => g.Key)
-                    .ToHashSet(StringComparer.OrdinalIgnoreCase);
+                    .OrderByDescending(g => g.Count()).Take(16).Select(g => g.Key));
+
+            IReadOnlyList<Playlist> PlaylistsForArtists(IEnumerable<string> names)
+            {
+                var artists = names.ToHashSet(StringComparer.OrdinalIgnoreCase);
                 if (artists.Count < 3) return [];
 
                 return playlistSamples.Select(sample =>
@@ -109,27 +119,23 @@ public sealed partial class HomeViewModel
                 }));
             }
 
+            // The time rows read the taste profile: what belongs to this part of the day and this kind of day.
+            var taste = await App.Services.GetRequiredService<TasteService>().ReadyAsync(TasteWait);
             var period = MelodayPeriods.At(now.LocalDateTime);
-            var periodPlays = history.Where(p => now - p.ViewedAt <= TimeSpan.FromDays(90)
-                && period.Hours.Contains(p.ViewedAt.LocalDateTime.Hour)).ToList();
-            var periodAlbums = await AlbumsFor(periodPlays);
-            var periodPlaylists = PlaylistsFor(periodPlays);
+            var moment = MelodayMoment.Build(taste.Profile, period, now);
+            var periodAlbums = await AlbumsByKey(moment.TopAlbums(20));
+            var periodPlaylists = PlaylistsForArtists(moment.TopArtists(16));
             var periodMixes = niches.Where(n => string.Equals(n.Context, period.Name, StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(n => n.Support).Take(3).Cast<MediaItem>();
-            var periodArtists = periodPlays.Select(p => p.Artist).Where(a => !string.IsNullOrWhiteSpace(a))
-                .Distinct(StringComparer.OrdinalIgnoreCase).Count();
-            var periodConfidence = Math.Min(1, periodPlays.Count / 24.0) * Math.Min(1, periodArtists / 4.0);
+            var periodConfidence = Math.Min(1, moment.NearPlays / 24.0) * Math.Min(1, moment.NearArtists / 4.0);
             Add(periodConfidence, "context.time", PeriodTitle(period.Name),
                 $"Albums, playlists and mixes that repeatedly fit your {period.Name.ToLowerInvariant()} listening",
                 periodPlaylists.Cast<MediaItem>().Concat(periodAlbums).Concat(periodMixes));
 
-            var dayPlays = history.Where(p => now - p.ViewedAt <= TimeSpan.FromDays(120)
-                && p.ViewedAt.LocalDateTime.DayOfWeek == now.DayOfWeek
-                && period.Hours.Contains(p.ViewedAt.LocalDateTime.Hour)).ToList();
-            var dayAlbums = await AlbumsFor(dayPlays);
-            var dayPlaylists = PlaylistsFor(dayPlays);
-            var dayConfidence = Math.Min(1, dayPlays.Count / 18.0)
-                * Math.Min(1, dayPlays.Select(p => p.Artist).Where(a => !string.IsNullOrWhiteSpace(a)).Distinct(StringComparer.OrdinalIgnoreCase).Count() / 4.0);
+            var day = MelodayMoment.Build(taste.Profile, period, now, sameDayOnly: true);
+            var dayAlbums = await AlbumsByKey(day.TopAlbums(20));
+            var dayPlaylists = PlaylistsForArtists(day.TopArtists(16));
+            var dayConfidence = Math.Min(1, day.NearPlays / 18.0) * Math.Min(1, day.NearArtists / 4.0);
             Add(dayConfidence, "context.day", $"{now:dddd} {ShortPeriod(period.Name)}",
                 $"What tends to fit this part of your {now:dddd}s", dayPlaylists.Cast<MediaItem>().Concat(dayAlbums));
 

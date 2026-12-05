@@ -21,6 +21,9 @@ public sealed partial class AmbientService : ObservableObject
 
     [ObservableProperty] public partial uint? PageFill { get; set; }
 
+    /// <summary>Set while Home is showing: the backdrop lays the Meloday glow under the page and drifts it with this scroller.</summary>
+    [ObservableProperty] public partial Microsoft.UI.Xaml.Controls.ScrollViewer? GlowScroller { get; set; }
+
     public object? PageFillOwner { get; set; }
 
     private int _accentVersion;

@@ -14,8 +14,8 @@ public static class LiveChartReader
     private static readonly object Gate = new();
     public static Task<LiveChart> GetAsync()
     {
-        if (!App.Services.GetRequiredService<LastFmService>().HasApiKey)
-            throw new LastFmException("Add your own Last.fm API key in Settings to use charts.");
+        if (!App.Services.GetRequiredService<LastFmService>().ChartsAvailable)
+            throw new LastFmException("Last.fm charts need your own API key, on Last.fm Pro.");
         lock (Gate)
         {
             if (_load is { IsFaulted: false, IsCanceled: false } && DateTimeOffset.UtcNow - _at < TimeSpan.FromHours(6)) return _load;

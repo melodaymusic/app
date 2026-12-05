@@ -37,6 +37,7 @@ public sealed partial class LastFmService : ObservableObject
         _account = Load();
         _pending = LoadPending();
         _player.PropertyChanged += OnPlayerChanged;
+        _chartsCheck = new Timer(_ => _ = CheckChartsAsync(), null, TimeSpan.FromSeconds(3), TimeSpan.FromHours(1));
     }
 
     public bool IsConnected => _account?.IsConnected == true;
@@ -45,7 +46,19 @@ public sealed partial class LastFmService : ObservableObject
 
     public bool ScrobblingOn => IsConnected && (_settings.Current.LastFmScrobble ?? true);
 
-    public bool TrendingArtistsOn => HasApiKey && _settings.Current.LastFmTrendingArtists;
+    // Since December 2026 Last.fm answers chart.getTopTracks and chart.getTopArtists (and the country charts) with "Pro Required"
+    // unless the key's owner pays for Last.fm Pro. The website's live chart has only 20 songs, too few for a Top 100, so without
+    // Pro every chart feature is hidden: Charts, Trending Artists, the Top 100 and its Plex playlist, and Pulse's Last.fm Chart.
+    // Scrobbling isn't affected. The key is checked again every day, so the charts come back on their own if it gets Pro.
+    private static readonly TimeSpan ChartsCheckEvery = TimeSpan.FromHours(24);
+    private readonly Timer _chartsCheck;
+
+    /// <summary>The key can read Last.fm's charts.</summary>
+    public bool ChartsAvailable => HasApiKey && !_settings.Current.LastFmChartsNeedPro;
+    /// <summary>A key is saved, but Last.fm keeps its charts for Pro and this key isn't on Pro.</summary>
+    public bool ChartsNeedPro => HasApiKey && _settings.Current.LastFmChartsNeedPro;
+
+    public bool TrendingArtistsOn => ChartsAvailable && _settings.Current.LastFmTrendingArtists;
     public void SetTrendingArtists(bool on)
     {
         _settings.Current.LastFmTrendingArtists = on;
@@ -54,11 +67,51 @@ public sealed partial class LastFmService : ObservableObject
         TrendingChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public bool TrendingOn => HasApiKey && _settings.Current.LastFmTrending;
-    public Task<IReadOnlyList<ChartTrack>> ChartPageAsync(int page) => _account is { HasApiKey: true } account
-        ? _client.GetChartTopTracksAsync(account, 100, default, page) : Task.FromResult<IReadOnlyList<ChartTrack>>([]);
-    public Task<IReadOnlyList<string>> ArtistChartPageAsync(int page) => _account is { HasApiKey: true } account
-        ? _client.GetChartArtistsAsync(account, page) : Task.FromResult<IReadOnlyList<string>>([]);
+    public bool TrendingOn => ChartsAvailable && _settings.Current.LastFmTrending;
+    public Task<IReadOnlyList<ChartTrack>> ChartPageAsync(int page) => ChartAsync(account => _client.GetChartTopTracksAsync(account, 100, default, page));
+    public Task<IReadOnlyList<string>> ArtistChartPageAsync(int page) => ChartAsync(account => _client.GetChartArtistsAsync(account, page));
+    private async Task<IReadOnlyList<T>> ChartAsync<T>(Func<LastFmAccount, Task<IReadOnlyList<T>>> read)
+    {
+        if (_account is not { HasApiKey: true } account || !ChartsAvailable) return [];
+        try { return await read(account).ConfigureAwait(false); }
+        catch (LastFmException ex) when (ex.IsProOnly)
+        {
+            SetChartsNeedPro(true);
+            throw;
+        }
+    }
+
+    /// <summary>Asks Last.fm whether this key can read the charts, at most once a day unless <paramref name="force"/>.</summary>
+    public async Task CheckChartsAsync(bool force = false)
+    {
+        if (_account is not { HasApiKey: true } account) return;
+        if (!force && DateTimeOffset.UtcNow - _settings.Current.LastFmChartsCheckedAt < ChartsCheckEvery) return;
+        try
+        {
+            await _client.GetChartTopTracksAsync(account, 1).ConfigureAwait(false);
+            SetChartsNeedPro(false);
+        }
+        catch (LastFmException ex) when (ex.IsProOnly) { SetChartsNeedPro(true); }
+        catch (Exception ex) when (ex is LastFmException or HttpRequestException or TaskCanceledException)
+        {
+            _log.LogInformation("Last.fm chart check didn't finish: {Message}", ex.Message);
+        }
+    }
+
+    private void SetChartsNeedPro(bool needPro)
+    {
+        var changed = _settings.Current.LastFmChartsNeedPro != needPro;
+        _settings.Current.LastFmChartsNeedPro = needPro;
+        _settings.Current.LastFmChartsCheckedAt = DateTimeOffset.UtcNow;
+        _settings.Save();
+        if (!changed) return;
+        _log.LogInformation(needPro ? "Last.fm charts need Last.fm Pro for this API key; chart features are off" : "Last.fm charts are available for this API key");
+        OnPropertyChanged(nameof(ChartsAvailable));
+        OnPropertyChanged(nameof(ChartsNeedPro));
+        OnPropertyChanged(nameof(TrendingOn));
+        OnPropertyChanged(nameof(TrendingArtistsOn));
+        TrendingChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     public void SetScrobbling(bool on)
     {
@@ -111,10 +164,21 @@ public sealed partial class LastFmService : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(apiKey)) throw new LastFmException("Enter your own Last.fm API key.");
         var account = new LastFmAccount { ApiKey = apiKey.Trim() };
-        await _client.GetChartTopTracksAsync(account, 1);
-        if (_account?.ApiKey == account.ApiKey) return;
+        // A "Pro Required" answer still means Last.fm recognised the key; it also says whether the charts can be used.
+        var needPro = false;
+        try { await _client.GetChartTopTracksAsync(account, 1); }
+        catch (LastFmException ex) when (ex.IsProOnly) { needPro = true; }
+        if (_account?.ApiKey == account.ApiKey)
+        {
+            SetChartsNeedPro(needPro);
+            return;
+        }
         Disconnect();
         _account = account;
+        _settings.Current.LastFmChartsNeedPro = needPro;
+        _settings.Current.LastFmChartsCheckedAt = DateTimeOffset.UtcNow;
+        OnPropertyChanged(nameof(ChartsAvailable));
+        OnPropertyChanged(nameof(ChartsNeedPro));
         _settings.Current.LastFmTrending = false;
         _settings.Current.LastFmTrendingArtists = false;
         _settings.Save();
@@ -177,6 +241,14 @@ public sealed partial class LastFmService : ObservableObject
         OnPropertyChanged(nameof(HasApiKey));
         OnPropertyChanged(nameof(UserName));
         _chart = null;
+        if (_settings.Current.LastFmChartsNeedPro)
+        {
+            _settings.Current.LastFmChartsNeedPro = false;
+            _settings.Current.LastFmChartsCheckedAt = default;
+            _settings.Save();
+        }
+        OnPropertyChanged(nameof(ChartsAvailable));
+        OnPropertyChanged(nameof(ChartsNeedPro));
         TrendingChanged?.Invoke(this, EventArgs.Empty);
     }
 

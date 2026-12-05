@@ -7,18 +7,20 @@ using Windows.UI;
 namespace MelodayMusic.Controls;
 
 /// <summary>
-/// Light Wall: columns of warm, out-of-focus lights, packed so close that each lit stretch reads as a glowing bar. Each
-/// column belongs to one part of the sound, low on the left to high on the right. Bright patches drift up through the
-/// wall, and the louder a column's part of the sound, the more of it lights and the hotter it burns. The beat lifts the
-/// whole wall.
+/// Light Wall: columns of out-of-focus lights in the artwork's colours, packed so close that each lit stretch reads as a
+/// glowing bar. Each column belongs to one part of the sound, low on the left to high on the right, and lights from the
+/// floor up as far as that part of the sound reaches, so the wall rises and falls with the song. The top light of each
+/// column burns hottest and a fainter one marks the recent peak, falling back slowly. A shimmer drifts up through the lit
+/// lights, and the beat lifts the whole wall.
 /// </summary>
 internal sealed class LightWallPainter : IVisualPainter, IDisposable
 {
     private const int Sprite = 96, Most = 48;
-    private static readonly Vector4 Amber = new(1f, 0.62f, 0.2f, 1), Hot = new(1f, 0.9f, 0.72f, 1);
 
     private readonly BandFollower _bands = new(Most);
     private readonly float[] _level = new float[Most];
+    private readonly float[] _peak = new float[Most];
+    private readonly Vector4[] _tint = new Vector4[Most];
     private CanvasDevice? _device;
     private CanvasRenderTarget? _bead, _soft;
     private double _last = -1;
@@ -27,27 +29,36 @@ internal sealed class LightWallPainter : IVisualPainter, IDisposable
     public void Draw(CanvasDrawingSession ds, VisualInput v, float w, float h)
     {
         var t = v.Time;
-        var dt = _last < 0 ? 1 / 60.0 : Math.Clamp(t - _last, 0.001, 0.1);
+        var dt = (float)(_last < 0 ? 1 / 60.0 : Math.Clamp(t - _last, 0.001, 0.1));
         _last = t;
         Prepare(ds);
 
+        var p = v.Palette;
         var columns = Math.Clamp((int)MathF.Round(w / 44), 10, Most);
         _bands.Update(v.Sound.Bands, columns, dt);
-        for (var i = 0; i < columns; i++) _level[i] += (_bands[i] - _level[i]) * (1 - MathF.Exp(-(float)dt / 0.12f));
-        _energy += (Math.Clamp(v.Sound.Level * 3f, 0, 1) - _energy) * (1 - MathF.Exp(-(float)dt / 0.5f));
-        _rise += (float)dt * (0.22f + 0.35f * _energy);
+        for (var i = 0; i < columns; i++)
+        {
+            // Quick up, gentle down, so hits jump out and the wall doesn't flicker.
+            var target = _bands[i];
+            _level[i] += (target - _level[i]) * (1 - MathF.Exp(-dt / (target > _level[i] ? 0.03f : 0.16f)));
+            _peak[i] = Math.Max(_level[i], _peak[i] - dt * 0.35f);
+            _tint[i] = Tint(p, i / (float)Math.Max(1, columns - 1));
+        }
+        _energy += (Math.Clamp(v.Sound.Level * 3f, 0, 1) - _energy) * (1 - MathF.Exp(-dt / 0.5f));
+        _rise += dt * (0.3f + 0.5f * _energy);
         var pulse = (float)v.Beat.Pulse(t);
 
-        // A dark amber room behind the lights, warmest where the wall is busiest.
-        ds.FillRectangle(0, 0, w, h, Color.FromArgb(255, 14, 8, 3));
-        using (var warmth = new CanvasRadialGradientBrush(ds, Color.FromArgb(255, 70, 40, 10), Color.FromArgb(0, 30, 16, 4)) { Center = new(w / 2, h / 2), RadiusX = w * 0.7f, RadiusY = h * 0.75f, Opacity = 0.5f + 0.4f * _energy })
+        // The artwork's deepest colour behind the lights, lit from below by the busiest part of the wall.
+        ds.FillRectangle(0, 0, w, h, p.Back);
+        using (var warmth = new CanvasRadialGradientBrush(ds, VisualPalette.With(p.Main, 0.45), VisualPalette.With(p.Main, 0))
+               { Center = new(w / 2, h * 1.05f), RadiusX = w * 0.75f, RadiusY = h * 0.9f, Opacity = 0.25f + 0.5f * _energy + 0.15f * pulse })
             ds.FillRectangle(0, 0, w, h, warmth);
 
         var pitch = w / columns;
         var size = pitch * 0.94f;
         var step = size * 0.3f;
         var rows = (int)(h / step) + 3;
-        var lift = 0.12f * pulse;
+        var lift = 0.08f * pulse;
 
         ds.Blend = CanvasBlend.Add;
         if (CanvasSpriteBatch.IsSupported(ds.Device))
@@ -64,25 +75,40 @@ internal sealed class LightWallPainter : IVisualPainter, IDisposable
         ds.Blend = CanvasBlend.SourceOver;
     }
 
+    /// <summary>A column's colour: the artwork's colours spread across the wall, brightened so they glow.</summary>
+    private static Vector4 Tint(VisualPalette p, float along)
+    {
+        var at = along * 3;
+        var k = Math.Min((int)at, 2);
+        var c = VisualPalette.Mix(p.Tone(k), p.Tone(k + 1), at - k);
+        var top = Math.Max(c.R, Math.Max(c.G, c.B));
+        var lift = 255f / Math.Max((int)top, 60);
+        return new Vector4(Math.Min(1, c.R * lift / 255), Math.Min(1, c.G * lift / 255), Math.Min(1, c.B * lift / 255), 1);
+    }
+
     /// <summary>Works out every light's place and colour and hands each to <paramref name="put"/>.</summary>
     private void Lay(int columns, int rows, float pitch, float size, float step, float h, float lift, Action<Rect, Vector4> put)
     {
+        var hot = new Vector4(1, 1, 1, 1);
         for (var i = 0; i < columns; i++)
         {
             var level = _level[i];
             var x = (i + 0.5f) * pitch;
-            // Patches of light drift upwards through each column, a little out of step with its neighbours.
+            var reach = 0.06f + 0.86f * level + lift;
+            var peak = 0.06f + 0.86f * _peak[i] + lift;
             var drift = _rise * (0.85f + 0.3f * VisualNoise.Hash(i, 7));
-            var threshold = 0.52f - 0.45f * level - lift;
             for (var j = 0; j < rows; j++)
             {
                 var y = h + step - j * step;
-                var field = VisualNoise.Layered(i * 0.42f + 3, y / h * 2.4f + drift * 2.2f, 11);
-                var lit = VisualPainters.Smooth(threshold, threshold + 0.22f, field);
-                var bright = 0.13f + lit * (0.55f + 0.45f * level + lift);
+                var up = (h - y) / h;
+                // Lit from the floor to the column's reach, with a soft, shimmering top edge.
+                var shimmer = VisualNoise.Layered(i * 0.42f + 3, up * 2.4f - drift * 2.2f, 11);
+                var lit = 1 - VisualPainters.Smooth(reach - 0.05f, reach + 0.03f, up + 0.04f * (shimmer - 0.5f));
+                var top = lit * VisualPainters.Smooth(reach - 0.14f, reach, up);
+                var mark = 0.45f * (1 - VisualPainters.Smooth(0, step * 1.2f / h, MathF.Abs(up - peak))) * (peak > reach + 0.04f ? 1 : 0);
+                var bright = 0.06f + lit * (0.4f + 0.25f * shimmer + 0.35f * level) + mark;
                 if (bright < 0.03f) continue;
-                var heat = Math.Clamp(bright * bright, 0, 1);
-                var colour = Vector4.Lerp(Amber, Hot, heat) * Math.Min(1, bright);
+                var colour = Vector4.Lerp(_tint[i], hot, Math.Clamp(0.15f + 0.7f * top * (0.4f + 0.6f * level), 0, 1)) * Math.Min(1, bright);
                 colour.W = Math.Min(1, bright);
                 put(new Rect(x - size / 2, y - size / 2, size, size), colour);
             }

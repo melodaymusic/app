@@ -31,6 +31,23 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.False(reloaded.Current.Motion);
     }
 
+    [Fact]
+    public void Stickers_seen_and_placed_back_when_they_were_pins_carry_over()
+    {
+        Directory.CreateDirectory(_folder);
+        File.WriteAllText(SettingsPath, """{ "ClientIdentifier": "meloday-test", "SeenPins": ["night-owl"], "PinBoardSpots": { "night-owl": [0.25, 0.5] } }""");
+
+        var store = new SettingsStore(SettingsPath, NullLogger<SettingsStore>.Instance);
+        Assert.Equal(["night-owl"], store.Current.SeenStickers);
+        Assert.Equal([0.25, 0.5], store.Current.StickerAlbumSpots["night-owl"]);
+
+        store.Save();
+        var saved = File.ReadAllText(SettingsPath);
+        Assert.DoesNotContain("SeenPins", saved);
+        Assert.DoesNotContain("PinBoardSpots", saved);
+        Assert.Equal(["night-owl"], new SettingsStore(SettingsPath, NullLogger<SettingsStore>.Instance).Current.SeenStickers);
+    }
+
     [Theory]
     [InlineData("\"LateSpin\"")]
     [InlineData("\"Groovebox\"")]

@@ -18,7 +18,124 @@
                            SelectedItem="{x:Bind ViewModel.SelectedPeriod, Mode=TwoWay}" AutomationProperties.AutomationId="TrendsPeriods" />
 
         <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
-                      AutomationProperties.AutomationId="PageScroller">
+                      Visibility="{x:Bind ViewModel.IsStickerList, Mode=OneWay}" AutomationProperties.AutomationId="StickersScroller">
+            <StackPanel Padding="{StaticResource MelodayListPadding}" Spacing="{StaticResource MelodaySectionSpacing}">
+                <TextBlock Margin="12,0" Text="Each sticker is yours to keep once you earn it. Ones you haven't got yet show how close you've come. Pick a sticker to see what earned it."
+                           Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                <ItemsRepeater ItemsSource="{x:Bind ViewModel.StickerGroups}">
+                    <ItemsRepeater.Layout>
+                        <StackLayout Spacing="40" />
+                    </ItemsRepeater.Layout>
+                    <ItemsRepeater.ItemTemplate>
+                        <DataTemplate x:DataType="vm:StickerGroup">
+                            <StackPanel Margin="12,0" Spacing="12">
+                                <controls:SectionHeader Title="{x:Bind Title}" Subtitle="{x:Bind Count}" />
+                                <ItemsRepeater ItemsSource="{x:Bind Stickers}" ElementPrepared="OnStickerPrepared">
+                                    <ItemsRepeater.Layout>
+                                        <controls:RowGridLayout MinItemWidth="200" ColumnSpacing="16" RowSpacing="24" />
+                                    </ItemsRepeater.Layout>
+                                    <ItemsRepeater.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:StickerTile">
+                                            <Button Style="{StaticResource MelodayTileButtonStyle}" Click="OnStickerClick" Padding="6,8"
+                                                    AutomationProperties.Name="{x:Bind AutomationName}">
+                                                <StackPanel Spacing="6">
+                                                    <Grid Width="152" Height="152" HorizontalAlignment="Center">
+                                                        <Image Width="152" Height="152">
+                                                            <Image.Source>
+                                                                <BitmapImage UriSource="{x:Bind ImageUri}" DecodePixelWidth="152" DecodePixelType="Logical" />
+                                                            </Image.Source>
+                                                        </Image>
+                                                        <Ellipse Width="18" Height="18" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,18,18,0"
+                                                                 Fill="#FF5A4E" Visibility="{x:Bind NewVisibility}" />
+                                                    </Grid>
+                                                    <TextBlock Text="{x:Bind Name}" Style="{StaticResource MelodayBodyStrongText}" Opacity="{x:Bind NameOpacity}"
+                                                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="WrapWholeWords" />
+                                                    <TextBlock Text="{x:Bind When}" Style="{StaticResource MelodaySecondaryText}" FontWeight="SemiBold"
+                                                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="WrapWholeWords" Visibility="{x:Bind WhenVisibility}" />
+                                                    <TextBlock Text="{x:Bind Detail}" Style="{StaticResource MelodaySecondaryText}" Margin="0,2,0,0"
+                                                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="WrapWholeWords" />
+                                                    <StackPanel Spacing="4" Margin="12,4,12,0" Visibility="{x:Bind ProgressVisibility}">
+                                                        <ProgressBar Minimum="0" Maximum="1" Value="{x:Bind Progress}" IsHitTestVisible="False" Visibility="{x:Bind BarVisibility}" />
+                                                        <TextBlock Text="{x:Bind ProgressText}" Style="{StaticResource MelodaySecondaryText}"
+                                                                   HorizontalAlignment="Center" TextAlignment="Center" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsRepeater.ItemTemplate>
+                                </ItemsRepeater>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsRepeater.ItemTemplate>
+                </ItemsRepeater>
+                <StackPanel Margin="12,0" Spacing="12" Visibility="{x:Bind ViewModel.HasAlbumHolos, Mode=OneWay}">
+                    <controls:SectionHeader Title="Album of the Month" Subtitle="Your most-played album of every month, once the month is over" />
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.AlbumHolos}" ElementPrepared="OnStickerPrepared">
+                        <ItemsRepeater.Layout>
+                            <controls:RowGridLayout MinItemWidth="200" ColumnSpacing="16" RowSpacing="24" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:HoloTile">
+                                    <Button Style="{StaticResource MelodayTileButtonStyle}" Click="OnHoloClick" Padding="6,8"
+                                            AutomationProperties.Name="{x:Bind AutomationName}">
+                                        <StackPanel Spacing="4">
+                                            <controls:HoloSticker Art="{x:Bind Art}" Size="144" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource MelodayBodyStrongText}" HorizontalAlignment="Center" TextAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="WrapWholeWords" />
+                                            <TextBlock Text="{x:Bind Period}" Style="{StaticResource MelodaySecondaryText}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource MelodaySecondaryText}" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+                <StackPanel Margin="12,0" Spacing="12" Visibility="{x:Bind ViewModel.HasArtistHolos, Mode=OneWay}">
+                    <controls:SectionHeader Title="Artist of the Year" Subtitle="Your most-played artist of every year, once the year is over" />
+                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.ArtistHolos}" ElementPrepared="OnStickerPrepared">
+                        <ItemsRepeater.Layout>
+                            <controls:RowGridLayout MinItemWidth="200" ColumnSpacing="16" RowSpacing="24" />
+                        </ItemsRepeater.Layout>
+                        <ItemsRepeater.ItemTemplate>
+                                <DataTemplate x:DataType="vm:HoloTile">
+                                    <Button Style="{StaticResource MelodayTileButtonStyle}" Click="OnHoloClick" Padding="6,8"
+                                            AutomationProperties.Name="{x:Bind AutomationName}">
+                                        <StackPanel Spacing="4">
+                                            <controls:HoloSticker Art="{x:Bind Art}" Round="True" Size="144" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind Title}" Style="{StaticResource MelodayBodyStrongText}" HorizontalAlignment="Center" TextAlignment="Center"
+                                                       TextTrimming="CharacterEllipsis" MaxLines="2" TextWrapping="WrapWholeWords" />
+                                            <TextBlock Text="{x:Bind Period}" Style="{StaticResource MelodaySecondaryText}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                            <TextBlock Text="{x:Bind Detail}" Style="{StaticResource MelodaySecondaryText}" HorizontalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                        </ItemsRepeater.ItemTemplate>
+                    </ItemsRepeater>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                      Visibility="{x:Bind ViewModel.IsStickerAlbum, Mode=OneWay}" AutomationProperties.AutomationId="StickerAlbumScroller">
+            <StackPanel Padding="{StaticResource MelodayListPadding}" Spacing="12">
+                <Grid Margin="12,0" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Drag your stickers anywhere on the page. Hover over one to see what it is, or pick it to see what earned it."
+                               Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Tidy Up" Style="{StaticResource MelodaySecondaryButtonStyle}" Click="OnTidy" />
+                </Grid>
+                <Grid Margin="12,0" AutomationProperties.Name="Sticker Album">
+                    <controls:AlbumBackground x:Name="Page" />
+                    <controls:StickerAlbumCanvas x:Name="Album" />
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled"
+                      Visibility="{x:Bind ViewModel.IsOverview, Mode=OneWay}" AutomationProperties.AutomationId="PageScroller">
             <StackPanel Padding="{StaticResource MelodayListPadding}" Spacing="{StaticResource MelodaySectionSpacing}">
 
                 <StackPanel Margin="12,24" Spacing="8" HorizontalAlignment="Center" Visibility="{x:Bind ViewModel.IsEmpty, Mode=OneWay}">
@@ -77,34 +194,6 @@
                         </ItemsRepeater.ItemTemplate>
                     </ItemsRepeater>
                 </Grid>
-
-                <StackPanel Spacing="12" Margin="12,0" Visibility="{x:Bind ViewModel.HasData, Mode=OneWay}">
-                    <controls:SectionHeader Title="Your Listening Personality" Subtitle="{x:Bind ViewModel.TraitsNote, Mode=OneWay}" />
-                    <ItemsRepeater ItemsSource="{x:Bind ViewModel.Traits}" AutomationProperties.Name="Listening personality">
-                        <ItemsRepeater.Layout>
-                            <controls:RowGridLayout MinItemWidth="260" ColumnSpacing="16" RowSpacing="16" />
-                        </ItemsRepeater.Layout>
-                        <ItemsRepeater.ItemTemplate>
-                            <DataTemplate x:DataType="vm:TraitCard">
-                                <Grid Padding="20" ColumnSpacing="16" Background="{ThemeResource MelodayGlassFillBrush}" CornerRadius="{StaticResource MelodayRadiusBoard}">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="Auto" />
-                                        <ColumnDefinition Width="*" />
-                                    </Grid.ColumnDefinitions>
-                                    <Grid Width="{StaticResource MelodayButtonXXL}" Height="{StaticResource MelodayButtonXXL}" VerticalAlignment="Top">
-                                        <Ellipse Fill="{ThemeResource MelodayAccentBrush}" />
-                                        <controls:LucideIcon Icon="{x:Bind Icon}" Width="{StaticResource MelodayIconXXL}" Height="{StaticResource MelodayIconXXL}"
-                                                             Foreground="{ThemeResource MelodayOnAccentBrush}" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Grid>
-                                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-                                        <TextBlock Text="{x:Bind Name}" Style="{StaticResource MelodayHeadlineText}" TextWrapping="WrapWholeWords" />
-                                        <TextBlock Text="{x:Bind Description}" Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
-                                    </StackPanel>
-                                </Grid>
-                            </DataTemplate>
-                        </ItemsRepeater.ItemTemplate>
-                    </ItemsRepeater>
-                </StackPanel>
 
                 <controls:MediaRowControl Margin="12,0" Header="Top Artists" Subheader="{x:Bind ViewModel.TopArtistsNote, Mode=OneWay}" ItemsSource="{x:Bind ViewModel.TopArtists}"
                                           CardStyle="Tile" IsChart="True" Visibility="{x:Bind ViewModel.HasData, Mode=OneWay}" AutomationProperties.AutomationId="TrendsTopArtists" />

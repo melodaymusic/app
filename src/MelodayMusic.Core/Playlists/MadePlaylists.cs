@@ -14,6 +14,7 @@ public enum PlaylistShelf
     Weekend,
     Moment,
     Genre,
+    Rotation,
 }
 
 public sealed record PlaylistRecipe(string Id, string Title, string Description, IReadOnlyList<(string Word, double Weight)> Wants,
@@ -202,7 +203,9 @@ public static class MadePlaylists
     public static string KeyFor(PlaylistRecipe recipe) => KeyPrefix + recipe.Id;
     public static bool IsKey(string? ratingKey) => ratingKey?.StartsWith(KeyPrefix, StringComparison.Ordinal) == true;
     public static PlaylistRecipe? RecipeOf(string? ratingKey) =>
-        IsKey(ratingKey) ? Recipes.FirstOrDefault(r => r.Id == ratingKey![KeyPrefix.Length..]) ?? GenreEssentials.RecipeOf(ratingKey![KeyPrefix.Length..]) : null;
+        IsKey(ratingKey) ? Recipes.FirstOrDefault(r => r.Id == ratingKey![KeyPrefix.Length..])
+            ?? Rotations.Recipes.FirstOrDefault(r => r.Id == ratingKey![KeyPrefix.Length..])
+            ?? GenreEssentials.RecipeOf(ratingKey![KeyPrefix.Length..]) : null;
 
     public static DateOnly WeekOf(DateTimeOffset now)
     {
@@ -293,6 +296,7 @@ public static class MadePlaylists
         PlaylistShelf.Mood => 0,
         PlaylistShelf.Energy => 1,
         PlaylistShelf.Genre => 3,
+        PlaylistShelf.Rotation => 4,
         _ => 2,
     };
 

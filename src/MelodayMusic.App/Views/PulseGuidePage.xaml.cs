@@ -308,7 +308,7 @@ public sealed partial class PulseGuidePage : Page
             var slot = PulseLineup.SlotAt(lineup, TimeZoneInfo.ConvertTime(middle, zone));
             var programme = slot?.Programme ?? PulseLineup.Between;
             var title = rule?.ProgrammeTitle ?? programme.Title;
-            var detail = rule is null ? programme.Description : Describe(rule);
+            var detail = rule is not null ? Describe(rule) : slot is null ? programme.Description : $"{programme.Description} · {OrderText(programme)}";
             var item = new PulseGuideEntry(from, to, title, detail, rule, now >= from && now < to, rule is null ? slot : null);
 
             if (rule is null && entries.LastOrDefault() is { Rule: null } previous && previous.Slot?.Id == item.Slot?.Id
@@ -328,6 +328,9 @@ public sealed partial class PulseGuidePage : Page
         var what = rule.Source.Kind == PulseScheduleSourceKind.Programme ? rule.Source.Title : $"{SourceText(rule.Source.Kind)}: {rule.Source.Title}";
         return $"{what} · {RepeatText(rule)}";
     }
+
+    private static string OrderText(PulseProgramme programme) =>
+        PulseProgramme.KeepsChartOrder(programme.Format) ? "Chart order" : programme.PlayOrder == PulseScheduleOrder.InOrder ? "In order" : "Shuffled";
 
     private static string RepeatText(PulseScheduleRule rule) => rule.Repeat switch
     {
@@ -361,7 +364,7 @@ public sealed partial class PulseGuidePage : Page
         dialog.Content = body;
         dialog.PrimaryButtonText = "Reset";
         dialog.CloseButtonText = "Cancel";
-        dialog.DefaultButton = ContentDialogButton.Close;
+        Dialogs.PreferClose(dialog);
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         _schedule.Reset(clear.IsChecked == true);
     }

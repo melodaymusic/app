@@ -38,6 +38,7 @@ public sealed partial class AmbientBackdrop : UserControl
             _ambient.PropertyChanged += OnAmbientChanged;
             _player.PropertyChanged += OnPlayerChanged;
             WashLayer.Background = _ambient.Wash;
+            GlowLayer.Scroller = _ambient.GlowScroller;
             ShowFill();
             _ = ShowPageAsync(_ambient.PagePalette);
             _ = ShowHeaderAsync(_ambient.HeaderPalette);
@@ -97,6 +98,9 @@ public sealed partial class AmbientBackdrop : UserControl
                 break;
             case nameof(AmbientService.HeaderPalette):
                 _ = ShowHeaderAsync(_ambient.HeaderPalette);
+                break;
+            case nameof(AmbientService.GlowScroller):
+                GlowLayer.Scroller = _ambient.GlowScroller;
                 break;
         }
     }

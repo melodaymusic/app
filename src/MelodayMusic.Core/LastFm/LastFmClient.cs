@@ -22,6 +22,8 @@ public sealed record ChartTrack(string Title, string Artist, int Listeners);
 public sealed class LastFmException(string message, int code = 0) : Exception(message)
 {
     public int Code { get; } = code;
+    /// <summary>Last.fm locked this method to API keys whose owner pays for Pro (the global charts since December 2026).</summary>
+    public bool IsProOnly => Message.Contains("Pro Required", StringComparison.OrdinalIgnoreCase) || Message.Contains("Pro subscription", StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed class LastFmClient
@@ -73,12 +75,17 @@ public sealed class LastFmClient
         return chart;
     }
 
+    private static IReadOnlyList<string> ParseArtists(JsonElement json, string root)
+    {
+        if (!json.TryGetProperty(root, out var artists) || !artists.TryGetProperty("artist", out var list)) return [];
+        var items = list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [list];
+        return items.Select(i => i.TryGetProperty("name", out var n) ? n.GetString() : null).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!.Trim()).ToList();
+    }
+
     public async Task<IReadOnlyList<string>> GetChartArtistsAsync(LastFmAccount account, int page, CancellationToken ct = default)
     {
         var json = await CallAsync(account, "chart.getTopArtists", [new("limit", "100"), new("page", page.ToString(System.Globalization.CultureInfo.InvariantCulture))], false, ct).ConfigureAwait(false);
-        if (!json.TryGetProperty("artists", out var artists) || !artists.TryGetProperty("artist", out var list)) return [];
-        var items = list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToList() : [list];
-        return items.Select(i => i.GetProperty("name").GetString()).Where(n => !string.IsNullOrWhiteSpace(n)).Select(n => n!).ToList();
+        return ParseArtists(json, "artists");
     }
 
     public Task UpdateNowPlayingAsync(LastFmAccount account, Scrobble song, CancellationToken ct = default)
@@ -143,7 +150,7 @@ public sealed class LastFmClient
             throw new LastFmException($"Last.fm answered {(int)response.StatusCode}.");
         }
         if (json.TryGetProperty("error", out var error))
-            throw new LastFmException(json.TryGetProperty("message", out var m) ? m.GetString() ?? "Last.fm refused the request." : "Last.fm refused the request.", error.GetInt32());
+            throw new LastFmException(json.TryGetProperty("message", out var m) ? m.GetString() ?? "Last.fm refused the request." : "Last.fm refused the request.", error.ValueKind == JsonValueKind.Number ? error.GetInt32() : 0);
         return json;
     }
 

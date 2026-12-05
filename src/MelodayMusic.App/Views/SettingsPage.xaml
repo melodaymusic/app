@@ -107,7 +107,7 @@
                             <controls:LucideIcon Icon="ChartColumn" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="Show trends" Style="{StaticResource MelodayBodyText}" />
-                                <TextBlock Text="Your top artists, albums and songs, when you listen and your listening personality, in the sidebar." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                                <TextBlock Text="Your top artists, albums and songs, when you listen and the stickers you've earned, in the sidebar." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.ShowTrends, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0"
                                           AutomationProperties.Name="Show trends" AutomationProperties.AutomationId="ShowTrendsToggle" />
@@ -486,7 +486,23 @@
                 <TextBlock Text="{x:Bind ViewModel.LastFmStatus, Mode=OneWay}" Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords"
                     Visibility="{x:Bind helpers:Format.VisibleIfText(ViewModel.LastFmStatus), Mode=OneWay}" />
             </StackPanel></Grid>
-            <Grid Style="{StaticResource MelodayGroupRowStyle}" ColumnSpacing="12" Visibility="{x:Bind ViewModel.LastFmHasApiKey, Mode=OneWay}">
+            <Grid Style="{StaticResource MelodayGroupRowStyle}" Visibility="{x:Bind ViewModel.LastFmChartsNeedPro, Mode=OneWay}" AutomationProperties.AutomationId="LastFmChartsNeedPro"><StackPanel Spacing="12">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Charts Need Last.fm Pro" Style="{StaticResource MelodayBodyText}" />
+                    <TextBlock Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords">
+                        <Run Text="Last.fm now shares its charts only with " /><Hyperlink NavigateUri="https://www.last.fm/pro">Last.fm Pro</Hyperlink><Run Text=" subscribers, and the account behind this key isn't on Pro. So Charts, Trending Artists, the Last.fm Top 100 and Pulse's Last.fm Chart are tucked away for now. Scrobbling works just like before. If that account gets Pro, they come back on their own within a day." />
+                    </TextBlock>
+                </StackPanel>
+                <controls:ActionWrapPanel Spacing="12">
+                    <Button Content="Check Again" Style="{StaticResource MelodaySecondaryButtonStyle}" Command="{x:Bind ViewModel.CheckLastFmChartsCommand}"
+                        IsEnabled="{x:Bind helpers:Format.Not(ViewModel.LastFmCheckingCharts), Mode=OneWay}" AutomationProperties.AutomationId="CheckLastFmCharts" />
+                    <Button Content="Remove Top 100 Playlist from Plex" Style="{StaticResource MelodaySecondaryButtonStyle}" Command="{x:Bind ViewModel.RemoveLastFmChartPlaylistCommand}"
+                        Visibility="{x:Bind ViewModel.LastFmHasStaleChartPlaylist, Mode=OneWay}"
+                        ToolTipService.ToolTip="Deletes the Last.fm Top 100 playlist Meloday Music made on your Plex server. It can't be updated any more."
+                        AutomationProperties.AutomationId="RemoveLastFmChartPlaylist" />
+                </controls:ActionWrapPanel>
+            </StackPanel></Grid>
+            <Grid Style="{StaticResource MelodayGroupRowStyle}" ColumnSpacing="12" Visibility="{x:Bind ViewModel.LastFmChartsAvailable, Mode=OneWay}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Spacing="4">
                     <TextBlock Text="Top 100 Tracks" Style="{StaticResource MelodayBodyText}" />
@@ -494,7 +510,7 @@
                 </StackPanel>
                 <ToggleSwitch Grid.Column="1" IsOn="{x:Bind ViewModel.LastFmTrending, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0" VerticalAlignment="Center" AutomationProperties.Name="Show Last.fm Top 100 Tracks in Charts" AutomationProperties.AutomationId="LastFmTrendingToggle" />
             </Grid>
-            <Grid Style="{StaticResource MelodayGroupRowStyle}" ColumnSpacing="12" Visibility="{x:Bind ViewModel.LastFmHasApiKey, Mode=OneWay}">
+            <Grid Style="{StaticResource MelodayGroupRowStyle}" ColumnSpacing="12" Visibility="{x:Bind ViewModel.LastFmChartsAvailable, Mode=OneWay}">
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <StackPanel Spacing="4">
                     <TextBlock Text="Trending Artists" Style="{StaticResource MelodayBodyText}" />
@@ -1191,7 +1207,7 @@
                                            Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
                             </StackPanel>
                             <Button Grid.Column="2" Style="{StaticResource MelodaySecondaryButtonStyle}" Content="Ko-fi" Click="OnSupport" VerticalAlignment="Center"
-                                    ToolTipService.ToolTip="ko-fi.com/dvdbsh" AutomationProperties.Name="Support Meloday on Ko-fi" />
+                                    ToolTipService.ToolTip="ko-fi.com/melodaymusic" AutomationProperties.Name="Support Meloday on Ko-fi" />
                         </Grid>
                         <Grid Style="{StaticResource MelodayGroupRowStyle}">
                             <Grid.ColumnDefinitions>

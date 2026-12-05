@@ -50,6 +50,7 @@ public sealed class MixService
     private const int NicheBatch = 180;
     private const int NicheTrackCount = 30;
     private const int NicheArtistCap = 3;
+    private const int ContextLookbackDays = 60;
     private static readonly TimeSpan ListLifetime = TimeSpan.FromMinutes(20);
 
     private static readonly HashSet<string> NoiseMoods = new(StringComparer.OrdinalIgnoreCase) { "ArtistPopular" };
@@ -112,7 +113,7 @@ public sealed class MixService
             var historyTask = RecentHistoryAsync(client, section.Key, default);
             var energyTask = CachedEnergyAsync(recentAllowed.Take(120));
 
-            var taste = _taste.Engine;
+            var taste = await _taste.ReadyAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
             var candidates = ListeningProfile.Artists(recentAllowed, now, disliked.BlocksArtist)
                 .Select(a => a with { Weight = a.Weight * (0.5 + taste.ArtistWeight(a.Title, a.RatingKey)) })
                 .OrderByDescending(a => a.Weight)
@@ -166,7 +167,8 @@ public sealed class MixService
 
             var history = await historyTask.ConfigureAwait(false);
             var energy = await energyTask.ConfigureAwait(false);
-            var nicheRecipes = NicheMixes.Generate(recentAllowed, now, NicheMixCount + 12, artistMoods, history, energy).ToList();
+            var moment = MelodayMoment.Build(taste.Profile, MelodayPeriods.At(now.LocalDateTime), now);
+            var nicheRecipes = NicheMixes.Generate(recentAllowed, now, NicheMixCount + 12, artistMoods, history, energy, moment).ToList();
 
             if (_engine.Vocabulary is not null && _engine.Count >= SoundNicheMinimum)
             {
@@ -589,7 +591,7 @@ public sealed class MixService
         var history = await historyTask.ConfigureAwait(false);
         var energy = await energyTask.ConfigureAwait(false);
         var heard = await heardTask.ConfigureAwait(false);
-        var contextWeights = ContextWeights(history, mix.Context);
+        var contextBoost = ContextBoost(history, mix.Context, _taste.Engine);
         var sonicKeys = sonic.Select(t => t.RatingKey).ToHashSet(StringComparer.Ordinal);
         var circle = mix.Artists.ToHashSet(StringComparer.OrdinalIgnoreCase);
         var now = DateTimeOffset.Now;
@@ -614,7 +616,7 @@ public sealed class MixService
                 NicheFocus.Sonic when sonicKeys.Contains(t.RatingKey) => 1.5,
                 _ => 0,
             };
-            if (contextWeights.TryGetValue(t.RatingKey, out var context)) score += Math.Min(1.5, context * 0.45);
+            score += contextBoost(t);
             if (circle.Count >= 2 && circle.Contains(t.ArtistTitle ?? string.Empty)) score += 1.1;
             if (mix.Energy != NicheEnergy.Any && energy.TryGetValue(t.RatingKey, out var band))
                 score += band == mix.Energy ? 0.9 : -0.45;
@@ -684,16 +686,21 @@ public sealed class MixService
         return true;
     }
 
-    private static Dictionary<string, int> ContextWeights(IReadOnlyList<HistoryPlay> history, string? context)
+    // How much a song suits the mix's context. A part of the day reads the taste profile: songs and artists that
+    // belong to that time. Weekend and Weekday count recent plays on that kind of day.
+    private static Func<Track, double> ContextBoost(IReadOnlyList<HistoryPlay> history, string? context, TasteEngine taste)
     {
-        if (context is null) return [];
-        var period = MelodayPeriods.Named(context);
-        bool Match(HistoryPlay p) => period is not null
-            ? period.Hours.Contains(p.ViewedAt.LocalDateTime.Hour)
-            : context == "Weekend"
-                ? p.ViewedAt.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
-                : context == "Weekday" && p.ViewedAt.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
-        return history.Where(Match).GroupBy(p => p.RatingKey).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        if (context is null) return _ => 0;
+        if (MelodayPeriods.Named(context) is { } period)
+        {
+            var moment = MelodayMoment.Build(taste.Profile, period, DateTimeOffset.Now);
+            return t => Math.Min(1.5, 1.5 * moment.Track(t.RatingKey) + 0.5 * moment.Artist(t.ArtistTitle ?? t.TrackArtist));
+        }
+        bool Match(HistoryPlay p) => context == "Weekend"
+            ? p.ViewedAt.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday
+            : context == "Weekday" && p.ViewedAt.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday);
+        var counts = history.Where(Match).GroupBy(p => p.RatingKey).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+        return t => counts.TryGetValue(t.RatingKey, out var n) ? Math.Min(1.5, n * 0.45) : 0;
     }
 
     private async Task<IReadOnlyList<HistoryPlay>> RecentHistoryAsync(PlexServerClient client, string section, CancellationToken ct)
@@ -703,7 +710,7 @@ public sealed class MixService
         {
             var now = DateTimeOffset.Now;
             var account = _session.Server?.Owned == true ? "1" : null;
-            _history = await client.GetHistoryAsync(section, now.AddDays(-MelodayProfile.LookbackDays), account, ct: ct).ConfigureAwait(false);
+            _history = await client.GetHistoryAsync(section, now.AddDays(-ContextLookbackDays), account, ct: ct).ConfigureAwait(false);
             _historyAt = DateTime.UtcNow;
             return _history;
         }
