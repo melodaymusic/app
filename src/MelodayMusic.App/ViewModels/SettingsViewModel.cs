@@ -46,6 +46,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _notifications = notifications;
         _log = log;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
+        DayParts = Core.Meloday.MelodayPeriods.All.Select((p, i) => new DayPart(p.Name, hour => MoveDayPart(i, hour))).ToList();
         RegisterIntegrationEvents();
         Taste.Changed += (_, _) => _dispatcher.TryEnqueue(RefreshTaste);
         MoodTagger.Changed += (_, _) => _dispatcher.TryEnqueue(RefreshMoodTags);
@@ -495,6 +496,29 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] public partial bool MelodayPlexPlaylist { get; set; }
     [ObservableProperty] public partial string MelodaySkipGenres { get; set; } = string.Empty;
     [ObservableProperty] public partial string MelodayAvoidWords { get; set; } = string.Empty;
+    public IReadOnlyList<DayPart> DayParts { get; }
+    public bool HasOwnDayParts => _settings.Current.MelodayDayParts is not null;
+
+    private void ShowDayParts()
+    {
+        foreach (var (part, period) in DayParts.Zip(Core.Meloday.MelodayPeriods.All)) part.Show(period.Hours[0], (period.Hours[^1] + 1) % 24);
+        OnPropertyChanged(nameof(HasOwnDayParts));
+    }
+
+    private void MoveDayPart(int part, int hour)
+    {
+        var starts = Core.Meloday.MelodayPeriods.Move(Core.Meloday.MelodayPeriods.All.Select(p => p.Hours[0]).ToList(), part, hour);
+        _meloday.SetDayParts(starts.SequenceEqual(Core.Meloday.MelodayPeriods.DefaultStarts) ? null : starts);
+        ShowDayParts();
+    }
+
+    [RelayCommand]
+    private void ResetDayParts()
+    {
+        _meloday.SetDayParts(null);
+        ShowDayParts();
+    }
+
     [ObservableProperty] public partial bool HasAiKey { get; private set; }
     [ObservableProperty] public partial bool IsCheckingAiKey { get; private set; }
     [ObservableProperty] public partial string AiKeyStatus { get; private set; } = string.Empty;
@@ -573,6 +597,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string ServerVersion => _session.Server?.ProductVersion is { } v ? $"Plex Media Server {v}" : string.Empty;
     public string Version => $"Version {App.Version}";
 
+    public UpdateService Updates { get; } = App.Services.GetRequiredService<UpdateService>();
+    [ObservableProperty] public partial bool CheckForUpdates { get; set; }
+
+    partial void OnCheckForUpdatesChanged(bool value)
+    {
+        if (_loading) return;
+        _settings.Current.CheckForUpdates = value;
+        _settings.Save();
+    }
+
     public void Refresh()
     {
         _loading = true;
@@ -591,6 +625,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         ReportPlayback = c.ReportPlayback;
         RestoreQueue = c.RestoreQueueOnLaunch;
         CloseToTray = c.CloseToTray;
+        CheckForUpdates = c.CheckForUpdates;
+        ShowDayParts();
         try { StartWithWindows = WindowsStartup.IsEnabled; }
         catch (Exception ex) { _log.LogWarning(ex, "Startup setting unavailable"); }
         Crossfade = c.Crossfade;

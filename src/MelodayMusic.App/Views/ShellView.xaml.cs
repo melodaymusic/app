@@ -52,6 +52,8 @@ public sealed partial class ShellView : UserControl
     [
         new() { Label = "Settings", Icon = "Settings", Page = typeof(SettingsPage) },
     ];
+    private readonly UpdateService _updates;
+    private NavItem? _updateItem;
     private readonly NavItem _chartsItem = new() { Label = "Charts", Icon = "TrendingUp", Page = typeof(ChartsPage) };
     private readonly NavItem _trendsItem = new() { Label = "Trends", Icon = "ChartColumn", Page = typeof(TrendsPage) };
     private readonly ListeningService _listening;
@@ -68,6 +70,7 @@ public sealed partial class ShellView : UserControl
         _panels = App.Services.GetRequiredService<PanelService>();
         _listening = App.Services.GetRequiredService<ListeningService>();
         _lastFm = App.Services.GetRequiredService<LastFmService>();
+        _updates = App.Services.GetRequiredService<UpdateService>();
         InitializeComponent();
         _panels.PropertyChanged += (_, _) => ApplyQueue();
         var stage = App.Services.GetRequiredService<StageService>();
@@ -161,6 +164,9 @@ public sealed partial class ShellView : UserControl
         _listening.ShownChanged += OnTrendsShownChanged;
         _lastFm.TrendingChanged -= OnTrendsShownChanged;
         _lastFm.TrendingChanged += OnTrendsShownChanged;
+        _updates.PropertyChanged -= OnUpdatesChanged;
+        _updates.PropertyChanged += OnUpdatesChanged;
+        ApplyUpdate();
         DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () =>
         {
             if (IsLoaded && App.MainWindow?.IsIntroVisible != true) NavList.Focus(FocusState.Pointer);
@@ -184,6 +190,31 @@ public sealed partial class ShellView : UserControl
         Shell.PropertyChanged -= OnShellChanged;
         _listening.ShownChanged -= OnTrendsShownChanged;
         _lastFm.TrendingChanged -= OnTrendsShownChanged;
+        _updates.PropertyChanged -= OnUpdatesChanged;
+    }
+
+    private void OnUpdatesChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(UpdateService.Stage)) ApplyUpdate();
+    }
+
+    // A new version shows above Settings until it's installed.
+    private void ApplyUpdate()
+    {
+        var label = _updates.Stage switch
+        {
+            UpdateStage.Available => "Update Available",
+            UpdateStage.Downloading => "Downloading Update",
+            UpdateStage.Ready => "Install Update",
+            _ => null,
+        };
+        if (label == _updateItem?.Label) return;
+        if (_updateItem is not null) _footer.Remove(_updateItem);
+        _updateItem = label is null ? null : new NavItem { Label = label, Icon = "Download", Page = typeof(UpdateDialog) };
+        if (_updateItem is not null) _footer.Insert(0, _updateItem);
+        FooterList.ItemsSource = null;
+        FooterList.ItemsSource = _footer;
+        OnNavigated(this, null);
     }
 
     private void OnTrendsShownChanged(object? sender, EventArgs e) => DispatcherQueue.TryEnqueue(ApplyTrendsShown);
@@ -220,6 +251,13 @@ public sealed partial class ShellView : UserControl
     {
         if (e.ClickedItem is NavItem item)
         {
+            if (ReferenceEquals(item, _updateItem))
+            {
+                // The list selects what was clicked once this returns, but the page hasn't changed.
+                DispatcherQueue.TryEnqueue(() => OnNavigated(this, null));
+                _ = UpdateDialog.ShowAsync();
+                return;
+            }
             _navigation.Navigate(item.Page);
         }
     }

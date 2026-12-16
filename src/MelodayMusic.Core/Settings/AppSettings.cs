@@ -36,6 +36,7 @@ public sealed class AppSettings
     public bool ReportPlayback { get; set; } = true;
     public bool RestoreQueueOnLaunch { get; set; } = true;
     public bool CloseToTray { get; set; } = true;
+    public bool CheckForUpdates { get; set; } = true;
     public bool Crossfade { get; set; }
     public int CrossfadeSeconds { get; set; } = Playback.Crossfade.DefaultSeconds;
     public bool AutoMix { get; set; }
@@ -69,6 +70,8 @@ public sealed class AppSettings
     public List<string> MelodayAvoidWords { get; set; } = ["neon"];
     public List<string> MelodaySkipGenres { get; set; } = [.. Meloday.MelodayCurator.DefaultSkippedGenres];
     public bool MelodayPlexPlaylist { get; set; }
+    /// <summary>The hour each part of the day starts, from Dawn to Late Night. Null for the usual times.</summary>
+    public List<int>? MelodayDayParts { get; set; }
     public Playback.Curator Curator { get; set; } = Playback.Curator.None;
     public bool? LastFmScrobble { get; set; }
     public bool LastFmTrending { get; set; }

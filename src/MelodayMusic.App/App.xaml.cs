@@ -161,6 +161,7 @@ public partial class App : Application
         UiScale.Apply(UiScale.Default);
         Helpers.Motion.Initialize(Services.GetRequiredService<SettingsStore>().Current.Motion);
         Services.GetRequiredService<TagFamilyMoves>().Apply();
+        Core.Meloday.MelodayPeriods.Use(Services.GetRequiredService<SettingsStore>().Current.MelodayDayParts);
         _window = new MainWindow();
         var navigation = Services.GetRequiredService<NavigationService>();
         Services.GetRequiredService<PlayerService>().PageItem = () => navigation.CurrentItem;
@@ -172,6 +173,7 @@ public partial class App : Application
         Services.GetRequiredService<MelodayService>();
         Services.GetRequiredService<CompanionService>().Apply();
         Services.GetRequiredService<TrackNotifier>();
+        Services.GetRequiredService<UpdateService>().Start();
         Services.GetRequiredService<LastFmService>();
         Services.GetRequiredService<ListenBrainzService>();
         Services.GetRequiredService<ListeningService>();
@@ -257,6 +259,7 @@ public partial class App : Application
 
         services.AddSingleton(sp => new Core.Pins.PinStore(AppPaths.Pins, sp.GetRequiredService<ILogger<Core.Pins.PinStore>>()));
         services.AddSingleton<NotificationService>();
+        services.AddSingleton<UpdateService>();
         services.AddSingleton<AmbientService>();
         services.AddSingleton<DetailCache>();
         services.AddSingleton(_ => new Core.Mutes.MuteStore(AppPaths.Mutes));

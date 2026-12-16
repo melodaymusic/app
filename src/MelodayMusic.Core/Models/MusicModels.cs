@@ -147,6 +147,8 @@ public sealed class Track : MediaItem
     public double? SonicDistance { get; init; }
     public string? PlaylistItemId { get; init; }
     public string? LibrarySectionId { get; init; }
+    /// <summary>Plex's id for the song, the same on every server. Null when Plex didn't recognise the file.</summary>
+    public string? Guid { get; init; }
 
     public string DisplayArtist => !string.IsNullOrWhiteSpace(TrackArtist) ? TrackArtist! : ArtistTitle ?? "Unknown artist";
 

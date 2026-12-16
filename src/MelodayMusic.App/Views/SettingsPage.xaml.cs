@@ -70,7 +70,7 @@ public sealed partial class SettingsPage : Page
 
     private UIElement[] Groups => [AppearanceGroup, BackgroundGroup, GeneralGroup, YourListeningGroup, StorageGroup, HomeGroup,
         AccountGroup, LibraryGroup, LastFmGroup, MusicBrainzGroup, ListenBrainzGroup, ServicesGroup, ListeningGroup, PlaybackGroup,
-        TasteGroup, MelodayGroup, LiveRadioGroup, AnalysisGroup, DupesGroup, MutingGroup, ArtistGroup, AboutGroup];
+        TasteGroup, MelodayGroup, DayPartsGroup, LiveRadioGroup, AnalysisGroup, DupesGroup, MutingGroup, ArtistGroup, AboutGroup];
 
     private static string SectionKey(string? key) => key switch
     {
@@ -152,6 +152,7 @@ public sealed partial class SettingsPage : Page
         Show(PlaybackGroup, "playback");
         Show(TasteGroup, "meloday");
         Show(MelodayGroup, "meloday");
+        Show(DayPartsGroup, "meloday");
         Show(LiveRadioGroup, "meloday");
         Show(AnalysisGroup, "analysis");
         Show(DupesGroup, "meloday");
@@ -311,6 +312,10 @@ public sealed partial class SettingsPage : Page
     }
 
     private void OnResetHome(object sender, RoutedEventArgs e) => Layout.Reset();
+
+    private void OnCheckForUpdates(object sender, RoutedEventArgs e) => _ = ViewModel.Updates.CheckAsync();
+
+    private void OnViewUpdate(object sender, RoutedEventArgs e) => _ = UpdateDialog.ShowAsync();
 
     private async void OnSupport(object sender, RoutedEventArgs e) => await Windows.System.Launcher.LaunchUriAsync(new Uri("https://ko-fi.com/melodaymusic"));
 

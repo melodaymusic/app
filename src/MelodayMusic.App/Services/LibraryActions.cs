@@ -1,6 +1,7 @@
 using MelodayMusic.Core.Meloday;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Pins;
+using MelodayMusic.Core.Playlists;
 using MelodayMusic.Core.Plex;
 using MelodayMusic.Core.Services;
 using MelodayMusic.Views;
@@ -447,6 +448,15 @@ public sealed class LibraryActions
             Report(ex, "Couldn't create the playlist");
             return null;
         }
+    }
+
+    /// <summary>Reads every song in the library, ready to find a shared playlist's songs in it. Null when there's no library to read.</summary>
+    public async Task<LibraryMatcher?> LibraryMatcherAsync(CancellationToken ct)
+    {
+        if (_session.Client is not { } client || _session.Section is not { } section) return null;
+        using var _ = PlexServerClient.Uncached();
+        var library = await Paging.AllAsync((start, size) => client.GetTracksAsync(section.Key, start, size, ct: ct), 1000);
+        return await Task.Run(() => new LibraryMatcher(library), ct);
     }
 
     private async Task DressPlaylistAsync(PlexServerClient client, string key, string title, string? description, string? coverPath)

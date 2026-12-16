@@ -92,6 +92,7 @@ public static class PlexMapper
         {
             RatingKey = d.RatingKey ?? string.Empty,
             Key = d.Key,
+            Guid = d.Guid?.StartsWith("plex://", StringComparison.Ordinal) == true ? d.Guid : null,
             Title = CleanTitle(d.Title) ?? "Unknown track",
             Thumb = d.Thumb,
             Art = d.Art ?? d.GrandparentArt,

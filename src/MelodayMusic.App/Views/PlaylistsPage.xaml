@@ -5,7 +5,7 @@
     xmlns:controls="using:MelodayMusic.Controls"
     xmlns:vm="using:MelodayMusic.ViewModels"
     xmlns:models="using:MelodayMusic.Core.Models"
-    NavigationCacheMode="Enabled"
+    NavigationCacheMode="Enabled" AllowDrop="True" DragOver="OnFileOver" Drop="OnFileDropped"
     Background="Transparent">
 
     <Grid>
@@ -18,6 +18,9 @@
             <controls:ActionWrapPanel Spacing="8">
                 <Button Style="{StaticResource MelodaySecondaryButtonStyle}" Click="OnNewPlaylist" AutomationProperties.AutomationId="NewPlaylistButton">
                     <controls:IconLabel Icon="Plus" Text="New Playlist" />
+                </Button>
+                <Button Style="{StaticResource MelodaySecondaryButtonStyle}" Click="OnImport" AutomationProperties.Name="Import a playlist" AutomationProperties.AutomationId="ImportPlaylistButton">
+                    <controls:IconLabel Icon="Download" Text="Import" />
                 </Button>
                 <controls:LayoutToggle x:Name="Layout" PageKey="playlists" />
                 <controls:SortButton Options="{x:Bind ViewModel.SortOptions}" Selected="{x:Bind ViewModel.SelectedSort, Mode=TwoWay}" />

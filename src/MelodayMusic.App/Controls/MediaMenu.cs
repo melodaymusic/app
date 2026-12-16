@@ -176,23 +176,29 @@ public static class MediaMenu
                 Add("Make a New Meloday", "RefreshCw", () => _ = App.Services.GetRequiredService<ViewModels.MelodayViewModel>().LoadAsync(fresh: true));
                 if (meloday.Current is { Tracks.Count: > 0 } mix)
                     Add("Save as a Playlist\u2026", "SavePlus", () => _ = Views.PlaylistDialogs.NewAsync(mix.Tracks, mix.Title, mix.Description, mix.CoverPath));
+                if (meloday.Current is { Tracks.Count: > 0 } shared)
+                    Add("Share Playlist\u2026", "Share", () => _ = Views.PlaylistShareDialogs.ShareAsync(item, shared.Title));
                 break;
             }
             case Playlist p when p.RatingKey == TrendingService.PlaylistKey:
                 menu.Items.Add(new MenuFlyoutSeparator());
                 Add("Open Playlist", "ListMusic", () => actions.Open(p));
+                Add("Share Playlist\u2026", "Share", () => _ = Views.PlaylistShareDialogs.ShareAsync(p));
                 break;
             case Playlist p when MadePlaylistService.IsMade(p):
                 menu.Items.Add(new MenuFlyoutSeparator());
                 Add("Open Playlist", "ListMusic", () => actions.Open(p));
                 Add("Save as a Playlist\u2026", "SavePlus", () => _ = SaveMadeCopyAsync(p));
+                Add("Share Playlist\u2026", "Share", () => _ = Views.PlaylistShareDialogs.ShareAsync(p));
                 break;
             case Playlist p when EssentialsService.IsEssentials(p):
                 menu.Items.Add(new MenuFlyoutSeparator());
                 Add("Open Playlist", "ListMusic", () => actions.Open(p));
+                Add("Share Playlist\u2026", "Share", () => _ = Views.PlaylistShareDialogs.ShareAsync(p));
                 break;
             case Playlist p:
                 menu.Items.Add(new MenuFlyoutSeparator());
+                Add("Share Playlist\u2026", "Share", () => _ = Views.PlaylistShareDialogs.ShareAsync(p));
                 AddEditItems(p);
                 Danger(Add("Delete Playlist\u2026", "Trash2", () => _ = Views.PlaylistDialogs.DeleteAsync(p)));
                 break;

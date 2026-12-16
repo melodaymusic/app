@@ -1,8 +1,12 @@
 # Changelog
 
-## Unreleased
+## 0.100.0
 
 New
+- Share a playlist: choose Share Playlist from its menu to save it as an M3U8 file, a spreadsheet or a plain list, or copy it. It works for your own playlists, Meloday, Made by Meloday playlists, Essentials and the Last.fm Top 100. Only song names and lengths are shared, never your files or where they're kept.
+- Import a playlist: choose Import on the Playlists page, drop a file there or paste a list of songs. Meloday finds the songs in your library and shows which ones you don't have before it makes the playlist. It reads M3U, M3U8, XSPF, CSV and text, including playlists exported from streaming services with tools like Exportify, Soundiiz and TuneMyMusic.
+- Your day, your hours: set when each part of the day starts in Settings > Meloday, so Evening can start at 5 PM or at midnight. Meloday, its cover and the time-of-day rows all follow.
+- Meloday updates itself. When there's a new version, Update Available shows up in the sidebar with what's new. Download it, install it, and Meloday opens again by itself. You can also check in Settings > About, or turn the automatic check off.
 - Three new weekly playlists of 30 songs on Made for You, under Your Week. My Obsessions has the songs you can't stop playing, and a song stays only if you keep playing it. My Echo Chamber brings back old favourites you haven't heard in a while, each resting eight weeks between turns. My Discoveries has songs from your library you've never played, mostly by artists new to you, and all 30 change every week.
 - Plays from Meloday, mixes, radio and Made by Meloday playlists don't count toward My Obsessions. Plays in other Plex apps do.
 - When there isn't enough listening to fill a list by its usual rules, its description says which rule gave a little. Each description also names the artist on the cover and the day the list was made.

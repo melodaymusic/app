@@ -53,6 +53,16 @@ public sealed class MelodayService
     private Timer? _timer;
     private int _preparing;
     public void CatchUp() => Schedule(TimeSpan.FromSeconds(2));
+
+    /// <summary>Moves the parts of the day, or puts them back with null. A mix for the new part waits a little, in case more hours are about to change.</summary>
+    public void SetDayParts(IReadOnlyList<int>? starts)
+    {
+        _settings.Current.MelodayDayParts = starts?.ToList();
+        _settings.Save();
+        MelodayPeriods.Use(starts);
+        Schedule(TimeSpan.FromSeconds(10));
+    }
+
     private void ResetEngine()
     {
         lock (_gate)

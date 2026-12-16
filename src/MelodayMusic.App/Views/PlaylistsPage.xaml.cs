@@ -3,8 +3,10 @@ using MelodayMusic.Helpers;
 using MelodayMusic.Services;
 using MelodayMusic.ViewModels;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Navigation;
+using Windows.ApplicationModel.DataTransfer;
 
 namespace MelodayMusic.Views;
 
@@ -17,7 +19,7 @@ public sealed partial class PlaylistsPage : Page
         LibraryLayout.Attach(Layout, Grid, ItemList);
     }
 
-    private async void OnNewPlaylist(object sender, Microsoft.UI.Xaml.RoutedEventArgs e)
+    private async void OnNewPlaylist(object sender, RoutedEventArgs e)
     {
         var tracks = App.Services.GetRequiredService<PlayerService>().Queue.Items.Select(i => i.Track).ToList();
         if (tracks.Count > 0)
@@ -30,6 +32,22 @@ public sealed partial class PlaylistsPage : Page
         dialog.CloseButtonText = "Close";
         Dialogs.PreferClose(dialog);
         await dialog.ShowAsync();
+    }
+
+    private void OnImport(object sender, RoutedEventArgs e) => _ = PlaylistShareDialogs.ImportAsync();
+
+    private void OnFileOver(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.Caption = "Import playlist";
+    }
+
+    private async void OnFileDropped(object sender, DragEventArgs e)
+    {
+        if (!e.DataView.Contains(StandardDataFormats.StorageItems)) return;
+        var items = await e.DataView.GetStorageItemsAsync();
+        if (items.OfType<Windows.Storage.StorageFile>().FirstOrDefault() is { Path.Length: > 0 } file) await PlaylistShareDialogs.ImportAsync(file.Path);
     }
 
     public PlaylistsViewModel ViewModel { get; }

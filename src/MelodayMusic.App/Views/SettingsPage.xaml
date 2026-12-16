@@ -922,6 +922,51 @@
                 </Border>
             </StackPanel>
 
+<StackPanel x:Name="DayPartsGroup" Style="{StaticResource MelodayGroupStyle}">
+                <TextBlock Text="Your day" Style="{StaticResource MelodayGroupHeaderText}" />
+                <Border Style="{StaticResource MelodayGroupListStyle}">
+                    <StackPanel Style="{StaticResource MelodayGroupRowsStyle}">
+                        <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <controls:LucideIcon Icon="Clock" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="When each part starts" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="You get a new Meloday with every part of the day. Night owl or early shift, set the hours to match yours."
+                                           Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="Use Default Times" Style="{StaticResource MelodaySecondaryButtonStyle}" Command="{x:Bind ViewModel.ResetDayPartsCommand}"
+                                    IsEnabled="{x:Bind ViewModel.HasOwnDayParts, Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AutomationId="ResetDayParts" />
+                        </Grid>
+                        <ItemsControl ItemsSource="{x:Bind ViewModel.DayParts}" IsTabStop="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Spacing="2" /></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DayPart">
+                                    <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="20" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{x:Bind Name}" Style="{StaticResource MelodayBodyText}" />
+                                            <TextBlock Text="{x:Bind Until, Mode=OneWay}" Style="{StaticResource MelodaySecondaryText}" />
+                                        </StackPanel>
+                                        <ComboBox Grid.Column="2" MinWidth="140" VerticalAlignment="Center" ItemsSource="{x:Bind Hours}"
+                                                  SelectedIndex="{x:Bind Start, Mode=TwoWay}" AutomationProperties.Name="{x:Bind StartLabel}" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
 <StackPanel x:Name="LiveRadioGroup" Style="{StaticResource MelodayGroupStyle}"><TextBlock Text="Live radio" Style="{StaticResource MelodayGroupHeaderText}" />
                 <Border Style="{StaticResource MelodayGroupListStyle}">
                  <StackPanel Style="{StaticResource MelodayGroupRowsStyle}">
@@ -1200,6 +1245,41 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
+                            <controls:LucideIcon Icon="Download" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Updates" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="{x:Bind ViewModel.Updates.StatusText, Mode=OneWay}" Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords"
+                                           AutomationProperties.LiveSetting="Polite" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                <Button Style="{StaticResource MelodaySecondaryButtonStyle}" Content="Check Now" Click="OnCheckForUpdates"
+                                        IsEnabled="{x:Bind ViewModel.Updates.CanCheck, Mode=OneWay}"
+                                        Visibility="{x:Bind helpers:Format.CollapsedIf(ViewModel.Updates.HasUpdate), Mode=OneWay}" AutomationProperties.AutomationId="CheckForUpdates" />
+                                <Button Style="{StaticResource MelodayPrimaryButtonStyle}" Content="View Update" Click="OnViewUpdate"
+                                        Visibility="{x:Bind ViewModel.Updates.HasUpdate, Mode=OneWay}" AutomationProperties.AutomationId="ViewUpdate" />
+                            </StackPanel>
+                        </Grid>
+                        <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <controls:LucideIcon Icon="RefreshCw" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Check for updates automatically" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="Looks on GitHub twice a day and puts a note in the sidebar. Nothing downloads until you say so."
+                                           Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                            <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.CheckForUpdates, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0"
+                                          AutomationProperties.Name="Check for updates automatically" AutomationProperties.AutomationId="CheckForUpdatesToggle" />
+                        </Grid>
+                        <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
                             <controls:LucideIcon Icon="Sparkles" VerticalAlignment="Top" />
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock Text="Support Meloday" Style="{StaticResource MelodayBodyText}" />
@@ -1220,7 +1300,7 @@
                                 <TextBlock Text="Privacy and diagnostics" Style="{StaticResource MelodayBodyText}" />
                                 <TextBlock Text="Credentials are encrypted with your Windows account. Local caches, queue and radio history contain music metadata and are not encrypted." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
                                 <TextBlock Text="Diagnostics stay on this PC, hide credentials and listening names, and expire after seven days. Review logs before sharing them; errors can still include server addresses or file paths." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
-                                <TextBlock Text="Plex receives library and playback requests. Optional Last.fm scrobbling, LRCLIB lyrics, fanart.tv logos and OpenAI titles send the data described beside their settings. Public Last.fm charts use its website, which may load cookies and third-party resources." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                                <TextBlock Text="Plex receives library and playback requests. Optional Last.fm scrobbling, LRCLIB lyrics, fanart.tv logos and OpenAI titles send the data described beside their settings. Public Last.fm charts use its website, which may load cookies and third-party resources. Update checks ask GitHub for the latest version and send nothing about you or your music." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
                             </StackPanel>
                             <Button Grid.Column="2" Style="{StaticResource MelodaySecondaryButtonStyle}" Content="Clear Logs" Command="{x:Bind ViewModel.ClearLogsCommand}" VerticalAlignment="Top"
                                     AutomationProperties.AutomationId="ClearLogsButton" />
