@@ -234,7 +234,4 @@ public sealed class ArtworkService
         cache[plexPath] = result;
         return result;
     }
-
-    public Uri? GetRemoteUri(string? plexPath, int pixelSize) =>
-        _session.Client?.BuildArtworkUri(plexPath, Bucket(pixelSize), Bucket(pixelSize));
 }

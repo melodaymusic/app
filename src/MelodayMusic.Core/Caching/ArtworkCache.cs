@@ -22,8 +22,7 @@ public sealed class ArtworkCache
         Directory.CreateDirectory(directory);
     }
 
-    public string DirectoryPath => _directory;
-
+    /// <summary>The artwork's file, downloaded if needed. Callers share a download, so cancelling one doesn't stop it.</summary>
     public Task<string?> GetAsync(string cacheKey, Uri source, CancellationToken ct = default)
     {
         var file = Path.Combine(_directory, Hash(cacheKey) + ".img");

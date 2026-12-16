@@ -143,11 +143,26 @@ public sealed class KeptOnPlexService : IDisposable
     private async Task RefreshDueAsync()
     {
         if (!_session.IsReady) return;
-        List<Entry> due;
         var scope = Scope;
         var now = DateTimeOffset.UtcNow;
-        lock (_entries) due = _entries.Where(e => e.Scope == scope && (now - e.SyncedAt >= RefreshEvery || !e.HasCover)).ToList();
-        foreach (var entry in due) await SyncAsync(entry, null).ConfigureAwait(false);
+        List<Entry> kept;
+        lock (_entries) kept = _entries.Where(e => e.Scope == scope).ToList();
+        foreach (var entry in kept)
+        {
+            // A list deleted in another Plex app comes back at the next hourly check, until Keep on Plex is turned off.
+            if (now - entry.SyncedAt >= RefreshEvery || !entry.HasCover || _session.Client is { } client && await GoneAsync(client, entry).ConfigureAwait(false))
+                await SyncAsync(entry, null).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<bool> GoneAsync(PlexServerClient client, Entry entry)
+    {
+        try { return await PlexPlaylistSync.GoneAsync(client, entry.PlexKey).ConfigureAwait(false); }
+        catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException)
+        {
+            _log.LogInformation("Kept on Plex: couldn't check {Title} on Plex: {Message}", entry.Title, ex.Message);
+            return false;
+        }
     }
 
     private async Task<bool> SyncAsync(Entry entry, MediaItem? item)

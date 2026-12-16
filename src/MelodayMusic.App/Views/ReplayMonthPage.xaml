@@ -1,0 +1,23 @@
+<Page
+    x:Class="MelodayMusic.Views.ReplayMonthPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MelodayMusic.Controls"
+    xmlns:views="using:MelodayMusic.Views"
+    NavigationCacheMode="Enabled"
+    Background="Transparent">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PageHeader x:Name="Header" Padding="{StaticResource MelodayPageHeaderPadding}">
+            <Button Style="{StaticResource MelodaySecondaryButtonStyle}" Click="OnShareClick" IsEnabled="{x:Bind Report.ViewModel.HasData, Mode=OneWay}" AutomationProperties.AutomationId="ReplayShare">
+                <controls:IconLabel Icon="Share" Text="Share" />
+            </Button>
+        </controls:PageHeader>
+        <views:TrendReportView x:Name="Report" Grid.Row="1" />
+    </Grid>
+</Page>

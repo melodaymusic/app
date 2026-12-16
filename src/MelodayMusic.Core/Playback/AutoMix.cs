@@ -71,7 +71,7 @@ public static class AutoMix
         var bestCost = double.MaxValue;
         for (var overlap = ShortestOverlap; overlap <= longest; overlap += Step)
         {
-            var shape = Shape(a, b, leadIn, overlap);
+            var shape = Shape(b, leadIn, overlap);
             var cost = Cost(a, b, leadIn, shape, windowStart, windowEnd, outgoing.Vocals, incoming?.Vocals) - SmoothnessPerSecond * overlap.TotalSeconds;
             if (cost < bestCost - 1e-9)
             {
@@ -79,7 +79,7 @@ public static class AutoMix
                 best = overlap;
             }
         }
-        return new Transition(a.SoundEnd - best, leadIn, Shape(a, b, leadIn, best));
+        return new Transition(a.SoundEnd - best, leadIn, Shape(b, leadIn, best));
     }
 
     private static double Cost(Envelope a, Envelope? b, TimeSpan leadIn, CrossfadeShape shape, TimeSpan from, TimeSpan to,
@@ -105,7 +105,7 @@ public static class AutoMix
         return cost;
     }
 
-    private static CrossfadeShape Shape(Envelope a, Envelope? b, TimeSpan leadIn, TimeSpan overlap)
+    private static CrossfadeShape Shape(Envelope? b, TimeSpan leadIn, TimeSpan overlap)
     {
         var full = b?.FirstLoud(leadIn) - leadIn ?? TimeSpan.Zero;
         var inFade = full > overlap / 2 ? QuickestRise : Max(QuickestRise, Min(overlap / 2, TimeSpan.FromSeconds(2)));

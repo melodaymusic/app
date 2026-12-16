@@ -32,20 +32,6 @@ public sealed class StationService
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(30);
     private static readonly HashSet<string> NoiseMoods = new(StringComparer.OrdinalIgnoreCase) { "ArtistPopular" };
 
-    public static IReadOnlyList<Station> Builders { get; } =
-    [
-        new Station
-        {
-            RatingKey = "builder:artists", Title = "Artist Radio Builder", StationKind = StationKind.ArtistMixBuilder,
-            Summary = "Pick up to ten artists and hear them together.",
-        },
-        new Station
-        {
-            RatingKey = "builder:albums", Title = "Album Radio Builder", StationKind = StationKind.AlbumMixBuilder,
-            Summary = "Pick up to ten albums and hear them together.",
-        },
-    ];
-
     private readonly PlexSession _session;
     private readonly MusicIntelligence _intelligence;
     private readonly ILogger _log;

@@ -1,5 +1,4 @@
 using MelodayMusic.Core.Radio;
-using Microsoft.UI.Xaml;
 
 namespace MelodayMusic.ViewModels;
 
@@ -23,7 +22,6 @@ public sealed class PulseGuideEntry
     internal PulseScheduleRule? Rule { get; }
     /// <summary>The built-in program shown, or null for a gap filled by Continuous Pulse.</summary>
     internal PulseSlot? Slot { get; }
-    public object? EditValue => Rule;
     public bool IsNow { get; set; }
 
     public string StartText => StartsAt.ToString("h:mm tt");
@@ -36,7 +34,4 @@ public sealed class PulseGuideEntry
             return minutes < 60 ? $"{minutes} min" : minutes % 60 == 0 ? $"{minutes / 60} hr" : $"{minutes / 60} hr {minutes % 60} min";
         }
     }
-
-    public Visibility CustomVisibility => Rule is null ? Visibility.Collapsed : Visibility.Visible;
-    public Visibility NowVisibility => IsNow ? Visibility.Visible : Visibility.Collapsed;
 }

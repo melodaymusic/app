@@ -26,15 +26,6 @@ public sealed partial class MediaTile : UserControl
         get => (MediaItem?)GetValue(ItemProperty);
         set => SetValue(ItemProperty, value);
     }
-    public static readonly DependencyProperty ChartRankProperty = DependencyProperty.Register(nameof(ChartRank), typeof(int), typeof(MediaTile), new PropertyMetadata(0, (d, e) =>
-    {
-        var self = (MediaTile)d;
-        self.ChartRankText.Text = ((int)e.NewValue).ToString();
-        self.ChartRankText.FontSize = UiScale.Size(36, 28);
-        self.ChartRankText.Visibility = (int)e.NewValue > 0 ? Visibility.Visible : Visibility.Collapsed;
-    }));
-    public int ChartRank { get => (int)GetValue(ChartRankProperty); set => SetValue(ChartRankProperty, value); }
-
     public static readonly DependencyProperty TileSizeProperty = DependencyProperty.Register(
         nameof(TileSize), typeof(double), typeof(MediaTile), new PropertyMetadata(176.0, (d, _) => ((MediaTile)d).ApplySize()));
 
@@ -125,8 +116,7 @@ public sealed partial class MediaTile : UserControl
         StationField.Tint = station is null ? null : StationColours.Tint(station);
         if (station is null) return;
         StationLabels.Label = station.IsBuilder ? string.Empty : Helpers.Format.StationCoverTitle(station);
-        StationLabels.Title = station.IsBuilder ? station.Title : Helpers.Format.StationCoverLabel(station);
-        StationSymbol.Badge = station.IsBuilder ? string.Empty : Helpers.Format.StationBadge(station);
+        StationLabels.Title = station.IsBuilder ? station.Title : Helpers.Format.StationCoverName(station);
         StationSymbol.SetStation(station);
     }
 

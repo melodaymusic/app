@@ -32,8 +32,6 @@ public static class Accent
     private static (uint Dark, uint Light)? _ground;
     private static DispatcherQueueTimer? _tween;
 
-    public static Brush? DarkFill => Installed.FirstOrDefault(i => i.Dark && i.Role == Role.Fill).Brush;
-
     public static uint? Source => _artwork;
 
     public static void Install(ResourceDictionary design)

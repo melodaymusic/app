@@ -24,7 +24,7 @@ public class ConnectionRestoreTests : IDisposable
         var http = new PlexHttp(new HttpClient(_server), new PlexClientIdentity("test-client", "1.0.0", "test", "10.0"), NullLogger<PlexHttp>.Instance);
         _session = new PlexSession(new PlexTvClient(http), http, new ConnectionSelector(http, NullLogger<ConnectionSelector>.Instance),
             new MemoryCredentials(), new SettingsStore(Path.Combine(_folder, "settings.json"), NullLogger<SettingsStore>.Instance),
-            new ResponseCache(), NullLoggerFactory.Instance);
+            new ResponseCache(), NullLogger<PlexSession>.Instance);
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);

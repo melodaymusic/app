@@ -121,8 +121,6 @@ public sealed partial class MediaRowControl : UserControl
         get => (IEnumerable?)GetValue(ItemsSourceProperty);
         set => SetValue(ItemsSourceProperty, value);
     }
-    public static readonly DependencyProperty IsChartProperty = DependencyProperty.Register(nameof(IsChart), typeof(bool), typeof(MediaRowControl), new PropertyMetadata(false));
-    public bool IsChart { get => (bool)GetValue(IsChartProperty); set => SetValue(IsChartProperty, value); }
 
     public static readonly DependencyProperty SeeAllCommandProperty = DependencyProperty.Register(
         nameof(SeeAllCommand), typeof(ICommand), typeof(MediaRowControl), new PropertyMetadata(null, (d, e) =>
@@ -189,7 +187,6 @@ public sealed partial class MediaRowControl : UserControl
     {
         if (args.InRecycleQueue) return;
         ApplySize(args.ItemContainer);
-        if (args.ItemContainer.ContentTemplateRoot is MediaTile tile) tile.ChartRank = IsChart ? args.ItemIndex + 1 : 0;
         if (args.Phase == 0 && args.ItemContainer.ContentTemplateRoot is null)
             args.RegisterUpdateCallback(OnContainerContentChanging);
     }

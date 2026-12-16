@@ -128,9 +128,15 @@ public sealed class MelodayService
             var made = await GetAsync().ConfigureAwait(false);
             retry = made is null || !IsCurrent(made.PeriodStart, DateTime.Now);
             var state = LoadState();
-            if (_settings.Current.MelodayPlexPlaylist && Current is { } current && _session.Client is { } client
-                && (state.PlexSyncedFor != current.PeriodStart || state.PlexCoverVersion != PlexCoverVersion || _plexError is not null))
-                await KeepOnPlexAsync(client, current, default).ConfigureAwait(false);
+            if (_settings.Current.MelodayPlexPlaylist && Current is { } current && _session.Client is { } client)
+            {
+                var due = state.PlexSyncedFor != current.PeriodStart || state.PlexCoverVersion != PlexCoverVersion || _plexError is not null;
+                var gone = !due && await PlexPlaylistSync.GoneAsync(client, state.PlexPlaylistKey).ConfigureAwait(false);
+                if (gone) _log.LogInformation("Meloday: the Plex playlist was deleted on Plex, so it's being made again");
+                if (due || gone) await KeepOnPlexAsync(client, current, default).ConfigureAwait(false);
+            }
+            else if (_settings.Current.MelodayPlexPlaylist)
+                _log.LogInformation("Meloday: Plex check skipped (mix ready: {Mix}, connected: {Client})", Current is not null, _session.Client is not null);
         }
         catch (Exception ex)
         {
@@ -140,8 +146,13 @@ public sealed class MelodayService
         var delay = MelodayPeriods.At(now).NextChange(now) - now + TimeSpan.FromMinutes(1);
         Interlocked.Exchange(ref _preparing, 0);
         retry |= Current is null || !IsCurrent(Current.PeriodStart, now);
-        Schedule((retry || _plexError is not null) && delay > TimeSpan.FromMinutes(5) ? TimeSpan.FromMinutes(5) : delay);
+        var cap = retry || _plexError is not null ? TimeSpan.FromMinutes(5) : KeepOnPlex ? PlexCheckEvery : delay;
+        Schedule(delay > cap ? cap : delay);
     }
+
+    // How often a kept Meloday checks that its Plex playlist is still there, so one deleted in another Plex app comes back.
+    private static readonly TimeSpan PlexCheckEvery = TimeSpan.FromMinutes(10);
+
 
     public event EventHandler? Changed;
 
@@ -680,7 +691,10 @@ public sealed class MelodayService
     {
         var syncScope = StorageScope;
         var sharedSyncPath = SharedSyncPath;
+        // The response cache would keep answering with a playlist deleted on Plex, so the sync asks Plex itself.
+        using var uncached = PlexServerClient.Uncached();
         await _plexSyncGate.WaitAsync(ct).ConfigureAwait(false);
+        _log.LogInformation("Meloday: updating the Plex playlist for {Title}", mix.Title);
         _plexSyncing = true;
         _plexError = null;
         PlexSyncChanged?.Invoke(this, EventArgs.Empty);
@@ -690,7 +704,14 @@ public sealed class MelodayService
             var state = LoadState();
             var title = InvisiblePrefix + mix.Title;
             var keys = mix.Tracks.Select(t => t.RatingKey).ToList();
-            Playlist? playlist = state.PlexPlaylistKey is { } saved ? await client.GetPlaylistAsync(saved, ct).ConfigureAwait(false) : null;
+            Playlist? playlist = null;
+            if (state.PlexPlaylistKey is { } saved)
+            {
+                // Deleted on Plex since the last update: make a new one while Keep on Plex is on.
+                try { playlist = await client.GetPlaylistAsync(saved, ct).ConfigureAwait(false); }
+                catch (PlexApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { }
+                if (playlist is null) _log.LogInformation("Meloday: the Plex playlist is gone, so a new one is being made");
+            }
             if (playlist is null)
             {
                 playlist = await client.CreatePlaylistAsync(title, keys, ct).ConfigureAwait(false);

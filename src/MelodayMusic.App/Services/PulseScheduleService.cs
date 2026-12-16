@@ -53,7 +53,6 @@ public sealed class PulseScheduleService
     /// <summary>Pulse's own programs for this library: the built-in lineup until it's edited.</summary>
     private IReadOnlyList<PulseSlot> AllSlots => Scope is { } scope ? _lineup.Get(scope) : PulseLineup.Defaults;
     public IReadOnlyList<PulseSlot> Lineup => AllSlots.Where(s => Airs(s.Format)).ToList();
-    public bool IsLineupEdited => Scope is { } scope && _lineup.IsEdited(scope);
 
     public PulseProgramme Programme(DateTimeOffset airtime) => PulseLineup.At(Lineup, airtime);
     public DateTimeOffset ProgrammeBoundary(DateTimeOffset airtime) => PulseLineup.NextBoundary(Lineup, airtime);

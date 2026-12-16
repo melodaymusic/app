@@ -31,9 +31,9 @@ public sealed class IncrementalCollection<T> : ObservableCollection<T>, ISupport
     public event EventHandler? PageLoaded;
 
     public IAsyncOperation<LoadMoreItemsResult> LoadMoreItemsAsync(uint count) =>
-        AsyncInfo.Run(ct => LoadPageAsync(ct));
+        AsyncInfo.Run(_ => LoadPageAsync());
 
-    private async Task<LoadMoreItemsResult> LoadPageAsync(CancellationToken ct)
+    private async Task<LoadMoreItemsResult> LoadPageAsync()
     {
         if (_loading || !_hasMore) return new LoadMoreItemsResult { Count = 0 };
         _loading = true;
@@ -64,7 +64,7 @@ public sealed class IncrementalCollection<T> : ObservableCollection<T>, ISupport
         }
     }
 
-    public Task LoadFirstPageAsync() => LoadPageAsync(CancellationToken.None);
+    public Task LoadFirstPageAsync() => LoadPageAsync();
 
     public void Reset()
     {

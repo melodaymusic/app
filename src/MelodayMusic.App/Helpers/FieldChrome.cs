@@ -40,8 +40,21 @@ public static class FieldChrome
                     header.Padding = new Thickness(0);
                     header.MinHeight = height;
                 }
+                else
+                {
+                    // Loaded while hidden, it has no header yet; it gets one when it's first laid out.
+                    control.SizeChanged -= OnFirstSize;
+                    control.SizeChanged += OnFirstSize;
+                }
                 break;
         }
+    }
+
+    private static void OnFirstSize(object sender, SizeChangedEventArgs e)
+    {
+        var control = (Control)sender;
+        control.SizeChanged -= OnFirstSize;
+        if (Find<ToggleButton>(control, "ExpanderHeader") is not null) Apply(control);
     }
 
     private static T? Find<T>(DependencyObject root, string name) where T : FrameworkElement

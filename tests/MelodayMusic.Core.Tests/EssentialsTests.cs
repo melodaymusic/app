@@ -19,6 +19,15 @@ public class EssentialsTests
         Assert.Null(Essentials.ArtistOf(null));
     }
 
+    [Theory]
+    [InlineData("Zara Larsson Essentials", "Zara Larsson", true)]
+    [InlineData("beyonce essentials ", "Beyoncé", true)]
+    [InlineData("My Essentials", "Zara Larsson", false)]
+    [InlineData("Zara Larsson Essentials 2", "Zara Larsson", false)]
+    [InlineData(null, "Zara Larsson", false)]
+    public void A_playlist_named_like_an_artists_essentials_is_recognised(string? title, string artist, bool same) =>
+        Assert.Equal(same, Essentials.IsTitleFor(title, artist));
+
     [Fact]
     public void The_most_popular_song_comes_first_and_the_list_stops_at_25()
     {

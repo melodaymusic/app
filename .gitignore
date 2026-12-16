@@ -5,9 +5,22 @@ artifacts/
 publish/
 TestResults/
 *.binlog
-.vs/
-*.user
-*.suo
+
+# Engine models, from tools/engine/download.ps1 and tools/engine/vocabulary/build.ps1
+/src/MelodayMusic.App/Assets/Engine/audio.onnx
+/src/MelodayMusic.App/Assets/Engine/text-w8.onnx
+/src/MelodayMusic.App/Assets/Engine/tokenizer.json
+/tools/engine/vocabulary/model/
+
+# Local development files
+/dev/
+
+# Python and Node
+__pycache__/
+*.pyc
+.venv/
+venv/
+node_modules/
 
 # Secrets
 *.token
@@ -19,25 +32,18 @@ secrets*.json
 .env.*
 config.yml
 
-# Downloaded or made by tools/engine/download.ps1
-/src/MelodayMusic.App/Assets/Engine/audio.onnx
-/src/MelodayMusic.App/Assets/Engine/text-w8.onnx
-/src/MelodayMusic.App/Assets/Engine/tokenizer.json
-
-# Local development files
-/dev/
-/promo/
-*.bundle
-*.tmp
-*.bak
-
-# Editor and OS clutter
+# Editors
+.vs/
 .vscode/
 .idea/
+*.user
+*.suo
+
+# Temporary files and OS clutter
 *.log
+*.tmp
+*.bak
+*.bundle
 Thumbs.db
 desktop.ini
 .DS_Store
-
-# Downloaded by tools/engine/vocabulary/build.ps1
-/tools/engine/vocabulary/model/

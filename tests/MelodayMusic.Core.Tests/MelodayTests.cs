@@ -343,16 +343,14 @@ public class MelodayTests
     }
 
     [Fact]
-    public void Artists_are_capped_and_spread_apart()
+    public void Artists_are_spread_apart()
     {
         var tracks = new[]
         {
-            T("1", "A", "Robyn"), T("2", "B", "Robyn"), T("3", "C", "Robyn"), T("4", "D", "Robyn"),
+            T("1", "A", "Robyn"), T("2", "B", "Robyn"), T("3", "C", "Robyn"),
             T("5", "E", "Lorde"), T("6", "F", "Kylie"), T("7", "G", "Charli"),
         };
-        var capped = MelodayCurator.CapArtists(tracks);
-        Assert.Equal(3, capped.Count(t => t.ArtistTitle == "Robyn"));
-        var spread = MelodayCurator.SpreadArtists(capped);
+        var spread = MelodayCurator.SpreadArtists(tracks);
         Assert.Equal(["1", "5", "6", "7", "2", "3"], spread.Select(t => t.RatingKey));
     }
 
@@ -397,7 +395,7 @@ public class MelodayTests
             """);
         var http = new PlexHttp(new HttpClient(answer), new PlexClientIdentity("test-client", "1.0.0", "test", "10.0"), NullLogger<PlexHttp>.Instance);
         var server = new PlexServer { MachineIdentifier = "machine1", Name = "Test", AccessToken = "secret" };
-        var client = new PlexServerClient(http, server, new ServerConnection { Uri = new Uri("https://plex.test:32400/") }, new ResponseCache(), NullLogger.Instance);
+        var client = new PlexServerClient(http, server, new ServerConnection { Uri = new Uri("https://plex.test:32400/") }, new ResponseCache());
 
         var plays = await client.GetHistoryAsync("23", DateTimeOffset.FromUnixTimeSeconds(1_785_000_000), "1");
 

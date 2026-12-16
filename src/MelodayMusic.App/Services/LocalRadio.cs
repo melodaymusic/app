@@ -490,7 +490,7 @@ public sealed class LocalRadio
 
             async Task CoPlay()
             {
-                var shared = await _playlists.CoPlayAsync(artist.RatingKey, ct).ConfigureAwait(false);
+                var shared = await _playlists.CoPlayAsync(artist.RatingKey).ConfigureAwait(false);
                 if (shared.Count == 0) return;
                 var top = shared.Values.Max();
                 foreach (var (key, count) in shared) Add(key, 0.35 + 0.5 * count / top);

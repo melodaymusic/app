@@ -68,15 +68,13 @@ public sealed partial class SquareBoard : UserControl
         var byTag = station is { StationKind: StationKind.Genre or StationKind.Style or StationKind.Mood or StationKind.Decade };
         var meloday = station?.StationKind == StationKind.Meloday;
         var covered = station is not null;
-        // Every board is set like a generated cover: the label top right, the name bottom left.
         StationLabels.Visibility = item is not null && !meloday ? Visibility.Visible : Visibility.Collapsed;
         StationSymbol.Visibility = covered && !meloday ? Visibility.Visible : Visibility.Collapsed;
         StationEdges.Visibility = StationSymbol.Visibility;
         if (covered && !meloday)
         {
             StationLabels.Label = Helpers.Format.StationCoverTitle(station!);
-            StationLabels.Title = Helpers.Format.StationCoverLabel(station!);
-            StationSymbol.Badge = Helpers.Format.StationBadge(station!);
+            StationLabels.Title = Helpers.Format.StationCoverName(station!);
         }
         else if (!covered)
         {

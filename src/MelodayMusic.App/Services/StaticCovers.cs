@@ -55,11 +55,10 @@ public sealed class StaticCovers
         }, TaskScheduler.Default);
     }
 
-    // The playlist label goes top right, the name bottom left.
     private static (string Name, string Label) Text(MediaItem item) => item switch
     {
         Station { StationKind: StationKind.Meloday } => ("Meloday", "Meloday"),
-        Station s => (Helpers.Format.StationCoverLabel(s), Helpers.Format.StationCoverTitle(s)),
+        Station s => (Helpers.Format.StationCoverName(s), Helpers.Format.StationCoverTitle(s)),
         ArtistMix or TagMix or BuiltMix => Helpers.Format.MixCoverText(item),
         TagItem t => (t.Title, t.TagKind.ToString()),
         _ => (item.Title, string.Empty),
@@ -133,7 +132,7 @@ public sealed class StaticCovers
                 accent ??= CoverEdge.Colour(ground.Value);
                 if (item is not TagItem) CoverEdges.DrawIn(ds, accent.Value, size, baseline);
             }
-            await CoverSymbol.DrawAsync(target, accent.Value, badge: item is Station live ? Helpers.Format.StationBadge(live) : null);
+            CoverSymbol.Draw(target, accent.Value);
             await target.SaveAsync(path, CanvasBitmapFileFormat.Png);
             return path;
         }

@@ -176,8 +176,6 @@ public sealed class ResponseCache
 
     public int Count => _entries.Count;
 
-    public long DiskBytes => _directory is null ? 0 : SafeFiles(_directory, "*.json").Sum(f => new FileInfo(f).Length);
-
     private string FileFor(string key) =>
         Path.Combine(_directory!, Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(key)))[..32] + ".json");
 

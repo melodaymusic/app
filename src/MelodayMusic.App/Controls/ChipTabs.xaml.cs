@@ -12,7 +12,7 @@ public interface IChipTab
     string Icon { get; }
 }
 
-public sealed record ChipTab(string Key, string Label, string Icon) : IChipTab
+public sealed record ChipTab(string Key, string Label, string Icon = "") : IChipTab
 {
     public override string ToString() => Label;
 }
@@ -103,7 +103,7 @@ public sealed partial class ChipTabs : UserControl
             PillIndicator.Opacity = 0;
             return;
         }
-        if (animate) item.StartBringIntoView(new BringIntoViewOptions { AnimationDesired = false });
+        if (animate) Reveal(item);
         var at = item.TransformToVisual(Host).TransformPoint(default);
         animate &= Helpers.Motion.IsEnabled && PillIndicator.Opacity > 0;
         PillIndicator.Height = item.ActualHeight;
@@ -127,6 +127,17 @@ public sealed partial class ChipTabs : UserControl
         }
         else PillIndicator.Width = item.ActualWidth;
         PillIndicator.Opacity = 1;
+    }
+
+    // Scrolls the row of tabs only. StartBringIntoView would also scroll the page the tabs sit on.
+    private void Reveal(ListViewItem item)
+    {
+        if (FindScroller(List) is not { ScrollableWidth: > 0 } scroller) return;
+        var left = item.TransformToVisual(scroller).TransformPoint(default).X;
+        var over = left < 0 ? left : Math.Max(0, left + item.ActualWidth - scroller.ViewportWidth);
+        if (over == 0) return;
+        scroller.ChangeView(scroller.HorizontalOffset + over, null, null, disableAnimation: true);
+        scroller.UpdateLayout();
     }
 
     private void OnWheel(object sender, Microsoft.UI.Xaml.Input.PointerRoutedEventArgs e)

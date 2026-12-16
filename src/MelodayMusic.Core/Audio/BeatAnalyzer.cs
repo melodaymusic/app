@@ -18,9 +18,6 @@ public sealed record AudioAnalysis
 
     public double BeatPeriod => Bpm > 0 ? 60.0 / Bpm : 0;
 
-    public double? NearestDownbeat(double time) =>
-        Downbeats.Select(d => (double?)d).OrderBy(d => Math.Abs(d!.Value - time)).FirstOrDefault();
-
     public double? DownbeatAtOrAfter(double time) => Downbeats.Where(d => d >= time - 0.02).Select(d => (double?)d).FirstOrDefault();
 
     public static string KeyName(int key) => key < 0 ? "?" :

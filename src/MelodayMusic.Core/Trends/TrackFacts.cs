@@ -1,56 +1,20 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Text.RegularExpressions;
 using MelodayMusic.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace MelodayMusic.Core.Trends;
 
-[Flags]
-public enum TrackFlags
-{
-    None = 0,
-    Live = 1,
-    Remix = 2,
-    Acoustic = 4,
-    Instrumental = 8,
-}
-
-// What the badges need to know about a song beyond the play itself, read once from Plex.
+// What Trends needs to know about a song beyond the play itself, read once from Plex.
 public sealed record TrackFacts(
-    [property: JsonPropertyName("d")] int? Disc,
-    [property: JsonPropertyName("n")] int? Number,
     [property: JsonPropertyName("y")] int? Year,
-    [property: JsonPropertyName("r")] DateOnly? Released,
-    [property: JsonPropertyName("c")] int? AlbumTracks,
     [property: JsonPropertyName("g")] IReadOnlyList<string> Genres,
-    [property: JsonPropertyName("o")] IReadOnlyList<string> Countries,
-    [property: JsonPropertyName("f")] TrackFlags Flags)
+    [property: JsonPropertyName("o")] IReadOnlyList<string> Countries)
 {
-    private static readonly Regex LiveTitle = new(@"[\(\[][^\)\]]*\blive\b|\s-\s*live\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    // Album titles also name the gig ("Live at Leeds"); song titles that start "Live in..." are usually just songs.
-    private static readonly Regex LiveAlbum = new(@"^live$|\blive (at|in|from)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex RemixTitle = new(@"\b(re-?mix|rmx|remixed|dub mix|club mix|extended mix|radio mix|vip mix)\b|[\(\[][^\)\]]*\bmix[\)\]]", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex AcousticTitle = new(@"\b(acoustic|unplugged)\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-    private static readonly Regex InstrumentalTitle = new(@"\binstrumental\b", RegexOptions.IgnoreCase | RegexOptions.Compiled);
-
     public static TrackFacts From(Track track, Album? album, Artist? artist)
     {
-        var flags = TrackFlags.None;
-        var tags = (album?.Genres ?? []).Concat(album?.Styles ?? []).Concat(track.Genres).Concat(track.Moods).ToList();
-        var subformats = album?.Subformats ?? [];
-        bool Has(IEnumerable<string> list, string word) => list.Any(t => t.Contains(word, StringComparison.OrdinalIgnoreCase));
-        bool Titled(Regex pattern) => pattern.IsMatch(track.Title) || (album?.Title is { } a && pattern.IsMatch(a));
-
-        if (Titled(LiveTitle) || (album?.Title is { } albumTitle && LiveAlbum.IsMatch(albumTitle)) || Has(subformats, "live")) flags |= TrackFlags.Live;
-        if (RemixTitle.IsMatch(track.Title) || Has(subformats, "remix")) flags |= TrackFlags.Remix;
-        if (Titled(AcousticTitle) || Has(tags, "acoustic") || Has(tags, "unplugged")) flags |= TrackFlags.Acoustic;
-        if (Titled(InstrumentalTitle) || Has(tags, "instrumental")) flags |= TrackFlags.Instrumental;
-
         var genres = album?.Genres is { Count: > 0 } g ? g : track.Genres.Count > 0 ? track.Genres : artist?.Genres ?? [];
-        return new TrackFacts(track.DiscNumber, track.TrackNumber, album?.Year ?? track.Year,
-            album?.ReleaseDate is { } released ? DateOnly.FromDateTime(released.Date) : null,
-            album?.TrackCount, genres.ToList(), (artist?.Countries ?? []).ToList(), flags);
+        return new TrackFacts(album?.Year ?? track.Year, genres.ToList(), (artist?.Countries ?? []).ToList());
     }
 }
 

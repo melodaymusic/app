@@ -51,7 +51,7 @@ public sealed partial class ChartColumnView : UserControl
         foreach (var entry in column.Entries) _rows.Children.Add(Row(entry));
     }
 
-    private static string MovementName(int? movement) => movement switch
+    internal static string MovementName(int? movement) => movement switch
     {
         null => "new to the chart",
         > 0 => $"up {movement} {(movement == 1 ? "place" : "places")}",

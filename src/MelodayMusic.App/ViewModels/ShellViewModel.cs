@@ -1,5 +1,4 @@
 using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Services;
 using MelodayMusic.Core.Settings;
@@ -211,13 +210,5 @@ public sealed partial class ShellViewModel : ObservableObject
         if (!(_session.State == SessionState.ServerUnavailable || _session.IsOffline) || !CanReconnect || _recoveryTimer.IsRunning) return;
         _recoveryTimer.Interval = TimeSpan.FromSeconds(Math.Min(300, 5 * Math.Pow(2, Math.Min(6, _recoveryAttempt++))));
         _recoveryTimer.Start();
-    }
-
-    [RelayCommand]
-    private async Task RetryConnectionAsync()
-    {
-        View = RootView.Loading;
-        LoadingMessage = "Reconnecting…";
-        await Task.Run(() => _session.ReconnectAsync());
     }
 }

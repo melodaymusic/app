@@ -6,7 +6,6 @@ using MelodayMusic.Core.Meloday;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.UI;
-using Microsoft.UI.Text;
 
 namespace MelodayMusic.Services;
 
@@ -137,7 +136,7 @@ public static class MelodayCover
                 DrawLabels(ds, "Meloday", name, width, height, log);
             }
 
-            await CoverSymbol.DrawAsync(target, CoverEdge.Colour(style.Background));
+            CoverSymbol.Draw(target, CoverEdge.Colour(style.Background));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             await target.SaveAsync(path, CanvasBitmapFileFormat.Png);
             return path;

@@ -121,8 +121,6 @@ public sealed partial class VisualizerView : Grid
         set => SetValue(PictureProperty, value);
     }
 
-    public Color BackColour => _palette.Back;
-
     private void OnStyleChanged()
     {
         _renderError = null;

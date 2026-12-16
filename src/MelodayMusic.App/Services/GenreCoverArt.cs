@@ -39,7 +39,7 @@ public static class GenreCoverArt
                 MelodayCover.DrawLabels(ds, string.Empty, genre.Genre, Size, Size, log, Ink(bottomLeft), nameLines: 2);
             }
             // Essentials have no edge bar; the mark takes the colour of the cover's bottom half.
-            await CoverSymbol.DrawAsync(target, CoverEdge.MarkInk(bottomHalf, underMark));
+            CoverSymbol.Draw(target, CoverEdge.MarkInk(bottomHalf, underMark));
             Directory.CreateDirectory(folder);
             await target.SaveAsync(path, CanvasBitmapFileFormat.Png);
             return path;
@@ -51,9 +51,9 @@ public static class GenreCoverArt
         }
     }
 
-    private static Color Ink(uint ground) => DominantColor.Luminance(ground) >= 0.6 ? Color.FromArgb(255, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255);
+    internal static Color Ink(uint ground) => DominantColor.Luminance(ground) >= 0.6 ? Color.FromArgb(255, 0, 0, 0) : Color.FromArgb(255, 255, 255, 255);
 
-    private static uint Average(CanvasRenderTarget target, Rect area)
+    internal static uint Average(CanvasRenderTarget target, Rect area)
     {
         var bytes = target.GetPixelBytes((int)area.X, (int)area.Y, (int)area.Width, (int)area.Height);
         long b = 0, g = 0, r = 0;

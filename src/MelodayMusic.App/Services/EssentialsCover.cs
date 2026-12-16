@@ -51,7 +51,7 @@ public static class EssentialsCover
                 MelodayCover.DrawLabels(ds, string.Empty, artistName, Size, Size, log, Rgb(Essentials.InkIsDark(colour) ? 0x000000u : 0xFFFFFFu), nameLines: 1);
             }
             // Essentials have no edge bar; the mark on the white top takes the colour of the bottom half.
-            await CoverSymbol.DrawAsync(target, CoverEdge.MarkInk(colour, 0xFFFFFF));
+            CoverSymbol.Draw(target, CoverEdge.MarkInk(colour, 0xFFFFFF));
             Directory.CreateDirectory(folder);
             await target.SaveAsync(path, CanvasBitmapFileFormat.Png);
             return path;

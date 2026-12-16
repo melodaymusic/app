@@ -43,13 +43,4 @@ public sealed record TrackLyrics(IReadOnlyList<LyricLine> Lines)
         }
         return found;
     }
-
-    public bool IsBreakAt(TimeSpan position)
-    {
-        var i = IndexAt(position);
-        if (i < 0) return true;
-        var line = Lines[i];
-        return string.IsNullOrWhiteSpace(line.Text) || (line.End is { } end && position > end + TimeSpan.FromSeconds(3) &&
-            (i + 1 >= Lines.Count || Lines[i + 1].Start - end > TimeSpan.FromSeconds(6)));
-    }
 }

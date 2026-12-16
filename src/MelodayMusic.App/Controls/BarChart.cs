@@ -5,12 +5,15 @@ using Microsoft.UI.Xaml.Media;
 
 namespace MelodayMusic.Controls;
 
-public sealed record ChartBar(string Label, string Tooltip, double Value, uint? Colour = null);
+// Peak is the value written over the bar when it is the tallest, so the chart has a scale without an axis.
+public sealed record ChartBar(string Label, string Tooltip, double Value, string Peak = "");
 
 public sealed partial class BarChart : UserControl
 {
     private const double Gap = 2;
     private const double RestOpacity = 0.5;
+    private const double PeakRoom = 24;
+    private const double PeakReach = 120;
     private readonly Grid _grid = new() { ColumnSpacing = Gap, RowSpacing = 8 };
 
     public BarChart()
@@ -47,6 +50,16 @@ public sealed partial class BarChart : UserControl
         set => SetValue(LabelEveryProperty, value);
     }
 
+    public static readonly DependencyProperty BarBrushProperty = DependencyProperty.Register(
+        nameof(BarBrush), typeof(Brush), typeof(BarChart), new PropertyMetadata(null, (d, _) => ((BarChart)d).Build()));
+
+    // The bars' colour; the accent when it isn't set.
+    public Brush? BarBrush
+    {
+        get => (Brush?)GetValue(BarBrushProperty);
+        set => SetValue(BarBrushProperty, value);
+    }
+
     private void Build()
     {
         _grid.Children.Clear();
@@ -55,7 +68,7 @@ public sealed partial class BarChart : UserControl
         if (Bars is not { Count: > 0 } bars) return;
 
         var resources = Application.Current.Resources;
-        var accent = (Brush)resources["MelodayAccentBrush"];
+        var fill = BarBrush ?? (Brush)resources["MelodayAccentBrush"];
         var baseline = (Brush)resources["MelodayDividerBrush"];
         var labelStyle = (Style)resources["MelodaySecondaryText"];
         var max = bars.Max(b => b.Value);
@@ -64,6 +77,8 @@ public sealed partial class BarChart : UserControl
 
         _grid.RowDefinitions.Add(new RowDefinition { Height = new GridLength(PlotHeight) });
         _grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        var annotated = peak >= 0 && bars[peak].Peak.Length > 0;
+        _grid.Margin = new Thickness(0, annotated ? PeakRoom : 0, 0, 0);
         foreach (var _ in bars) _grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
 
         var line = new Border { Height = 1, Background = baseline, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, -1) };
@@ -78,7 +93,7 @@ public sealed partial class BarChart : UserControl
             {
                 Height = height,
                 VerticalAlignment = VerticalAlignment.Bottom,
-                Background = bar.Colour is { } rgb ? new SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb)) : accent,
+                Background = fill,
                 Opacity = i == peak ? 1 : RestOpacity,
                 CornerRadius = new CornerRadius(Math.Min(4, height / 2), Math.Min(4, height / 2), 0, 0),
             };
@@ -90,6 +105,24 @@ public sealed partial class BarChart : UserControl
             AutomationProperties.SetName(target, bar.Tooltip);
             Grid.SetColumn(target, i);
             _grid.Children.Add(target);
+
+            if (i == peak && annotated)
+            {
+                // Wider than its bar, so it reaches past the column: inwards at the ends, both ways in the middle.
+                var note = new TextBlock
+                {
+                    Text = bar.Peak,
+                    Style = labelStyle,
+                    TextWrapping = TextWrapping.NoWrap,
+                    VerticalAlignment = VerticalAlignment.Top,
+                    IsHitTestVisible = false,
+                    HorizontalAlignment = bars.Count < 2 || (i > 0 && i < bars.Count - 1) ? HorizontalAlignment.Center : i == 0 ? HorizontalAlignment.Left : HorizontalAlignment.Right,
+                    Margin = new Thickness(i == 0 ? 0 : -PeakReach, -PeakRoom, i == bars.Count - 1 ? 0 : -PeakReach, 0),
+                };
+                AutomationProperties.SetAccessibilityView(note, Microsoft.UI.Xaml.Automation.Peers.AccessibilityView.Raw);
+                Grid.SetColumn(note, i);
+                _grid.Children.Add(note);
+            }
 
             if (i % every != 0 || string.IsNullOrEmpty(bar.Label)) continue;
             var label = new TextBlock

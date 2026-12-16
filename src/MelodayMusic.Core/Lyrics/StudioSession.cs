@@ -37,10 +37,6 @@ public sealed class StudioSession
 
     public string? Next => _taps.Count < _units.Count ? _units[_taps.Count].Text : null;
 
-    public int CurrentLine => _units.Count == 0 ? 0 : _units[Math.Min(_taps.Count, _units.Count - 1)].Line;
-
-    public bool IsTapped(int unit) => unit < _taps.Count;
-
     public IReadOnlyList<(int Line, string Text)> Units => _units;
 
     public bool Tap(TimeSpan position)

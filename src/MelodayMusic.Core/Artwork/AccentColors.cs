@@ -2,9 +2,6 @@ namespace MelodayMusic.Core.Artwork;
 
 public static class AccentColors
 {
-    public const uint DefaultDark = 0xF4F2EE;
-    public const uint DefaultLight = 0x1B1A1D;
-
     private const int HueBins = 24;
 
     public static uint? Vibrant(byte[] bgra)
@@ -37,29 +34,6 @@ public static class AccentColors
         if (best < 0 || weights.Sum() < bgra.Length / 4 * 0.003) return null;
         var n = weights[best];
         return (uint)Math.Round(sums[best * 3] / n) << 16 | (uint)Math.Round(sums[best * 3 + 1] / n) << 8 | (uint)Math.Round(sums[best * 3 + 2] / n);
-    }
-
-    public static uint ForDark(uint rgb)
-    {
-        var (h, s, l) = DominantColor.ToHsl(rgb);
-        var result = DominantColor.FromHsl(h, Math.Clamp(s, 0.55, 1), Math.Clamp(l, 0.55, 0.72));
-        for (var lift = Math.Clamp(l, 0.55, 0.72); DominantColor.Luminance(result) < 0.22 && lift < 0.85; lift += 0.02)
-            result = DominantColor.FromHsl(h, Math.Clamp(s, 0.55, 1), lift);
-        return result;
-    }
-
-    public static uint ForLight(uint rgb)
-    {
-        var (h, s, l) = DominantColor.ToHsl(rgb);
-        var sat = Math.Clamp(s, 0.55, 1);
-        var light = Math.Clamp(l, 0.25, 0.42);
-        var result = DominantColor.FromHsl(h, sat, light);
-        while (DominantColor.Luminance(result) > 0.18 && light > 0.15)
-        {
-            light -= 0.02;
-            result = DominantColor.FromHsl(h, sat, light);
-        }
-        return result;
     }
 
     public static uint Shift(uint rgb, double lightness)

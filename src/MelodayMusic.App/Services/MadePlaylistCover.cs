@@ -51,7 +51,7 @@ public static class MadePlaylistCover
                     accent = edge;
                 }
             }
-            await CoverSymbol.DrawAsync(target, accent);
+            CoverSymbol.Draw(target, accent);
             await target.SaveAsync(path, CanvasBitmapFileFormat.Png);
             foreach (var old in Directory.EnumerateFiles(Folder, $"cover-{recipe.Id}-*.png"))
             {
@@ -67,7 +67,7 @@ public static class MadePlaylistCover
         }
     }
 
-    private static async Task<CanvasBitmap?> LoadAsync(CanvasDevice device, string path, ILogger log)
+    internal static async Task<CanvasBitmap?> LoadAsync(CanvasDevice device, string path, ILogger log)
     {
         try
         {

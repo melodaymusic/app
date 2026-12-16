@@ -1,4 +1,5 @@
-using System.Collections.ObjectModel;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MelodayMusic.Controls;
 using MelodayMusic.Core.Artwork;
@@ -6,442 +7,454 @@ using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
 using MelodayMusic.Core.Services;
 using MelodayMusic.Core.Trends;
+using MelodayMusic.Services;
+using Microsoft.Extensions.Logging;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
 
 namespace MelodayMusic.ViewModels;
 
-public sealed record RecapStat(string Value, string Label);
-
-// One sticker in the Stickers list. When says when it was earned; a sticker still to earn shows how close you've come.
-public sealed record StickerTile(string Id, string Name, string Image, string Detail, string When, bool Earned, bool IsNew,
-    double Progress = 0, string ProgressText = "", bool HasBar = false)
+public sealed record NumberStat(string Value, string Label)
 {
-    public static string ImageFor(string id, bool earned) => earned ? $"ms-appx:///Assets/Stickers/{id}.png" : $"ms-appx:///Assets/Stickers/Locked/{id}.png";
-
-    public Uri ImageUri => new(Image);
-    public double NameOpacity => Earned ? 1 : 0.75;
-    public Microsoft.UI.Xaml.Visibility NewVisibility => IsNew ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-    public Microsoft.UI.Xaml.Visibility WhenVisibility => When.Length == 0 ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
-    public Microsoft.UI.Xaml.Visibility ProgressVisibility => ProgressText.Length == 0 ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
-    public Microsoft.UI.Xaml.Visibility BarVisibility => HasBar ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-    public string AutomationName => $"{Name}, {(IsNew ? "new sticker" : Earned ? When : "not earned yet")}. {Detail} {ProgressText}".Trim();
+    public string AutomationName => $"{Label}: {Value}";
 }
 
-public sealed record StickerGroup(string Title, string Count, IReadOnlyList<StickerTile> Stickers);
-
-// A holographic sticker: an album of the month or artist of the year, with its cover or photo.
-public sealed record HoloTile(string Key, string Title, string Period, string Detail, string? Art, MediaItem Target)
+// Something worth telling about a period: what happened, which song or artist, and when.
+public sealed record TrendHighlight(string Title, string Detail, string When, string? Art, string Icon, bool Round = false)
 {
-    public string AutomationName => $"{Title}, {Period}. {Detail}";
+    public CornerRadius ArtRadius => Round ? new CornerRadius(40) : (CornerRadius)Application.Current.Resources["MelodayRadiusArtwork"];
+    public Visibility DetailVisibility => Helpers.Format.VisibleIfText(Detail);
+    public string AutomationName => string.Join(". ", new[] { Title, Detail, When }.Where(s => s.Length > 0));
 }
 
-// What a sticker's details show: the sticker, when it was earned or how close you are, and the songs, albums or artists
-// that earned it.
-public sealed record StickerDetails(BadgeInfo Info, StickerRecord? Record, string Heading, IReadOnlyList<Track> Tracks, IReadOnlyList<Album> Albums,
-    IReadOnlyList<(Artist Artist, string Note)> Artists)
+public sealed record ShareRow(string Name, string Percent, double Share, Brush Fill)
 {
-    public bool Earned => Record is { Earned: true };
+    public GridLength Filled => new(Math.Max(Share, 0.001), GridUnitType.Star);
+    public GridLength Rest => new(Math.Max(1 - Share, 0.001), GridUnitType.Star);
+    public string AutomationName => $"{Name}, {Percent}";
 }
 
-public sealed record HighlightTile(string Icon, string Label, string Value, string Detail, string? Art = null)
-{
-    public Microsoft.UI.Xaml.Visibility ArtVisibility => Art is null ? Microsoft.UI.Xaml.Visibility.Collapsed : Microsoft.UI.Xaml.Visibility.Visible;
-    public Microsoft.UI.Xaml.Visibility IconVisibility => Art is null ? Microsoft.UI.Xaml.Visibility.Visible : Microsoft.UI.Xaml.Visibility.Collapsed;
-}
-
-public sealed partial class TrendsViewModel : ObservableObject
+/// <summary>The songs, albums and artists behind listening-log keys, looked up once and shared by Trends and Monthly Replay.</summary>
+public static class TrendItems
 {
     private static readonly Dictionary<string, MediaItem> Items = new(StringComparer.Ordinal);
-    private readonly ListeningLog _log;
-    private readonly TrackFactsStore _facts;
-    private readonly PlexSession _session;
-    private readonly Core.Settings.SettingsStore _settings;
-    // Stickers that were new when this visit began keep their dot until the next visit, even if the album reloads.
-    private readonly HashSet<string> _newThisVisit = new(StringComparer.Ordinal);
-    private StickerBook _book = StickerBook.Empty;
-    private bool _stickersShownThisVisit;
-    private int _version;
 
-    public TrendsViewModel(ListeningLog log, TrackFactsStore facts, PlexSession session, Core.Settings.SettingsStore settings)
+    public static T? Get<T>(string? key) where T : MediaItem => key is null ? null : Items.GetValueOrDefault(key) as T;
+
+    public static async Task FetchAsync(PlexServerClient? client, IEnumerable<string?> keys)
     {
-        _log = log;
-        _facts = facts;
-        _settings = settings;
-        _session = session;
-        SelectedPeriod = Periods[0];
-    }
-
-    public IReadOnlyList<ChipTab> Periods { get; } =
-    [
-        new("week", "This Week", "Calendar"),
-        new("month", "This Month", "Calendar"),
-        new("year", "This Year", "Calendar"),
-        new("all", "All Time", "History"),
-        new("stickers", "Stickers", "Sticker"),
-        new("album", "Sticker Album", "BookOpen"),
-    ];
-
-    [ObservableProperty] public partial ChipTab SelectedPeriod { get; set; }
-    [ObservableProperty] public partial bool IsEmpty { get; set; }
-    [ObservableProperty] public partial bool HasData { get; set; }
-    [ObservableProperty] public partial string Summary { get; set; } = string.Empty;
-    [ObservableProperty] public partial string RecapEyebrow { get; set; } = string.Empty;
-    [ObservableProperty] public partial string RecapTime { get; set; } = string.Empty;
-    [ObservableProperty] public partial string ChangeText { get; set; } = string.Empty;
-    [ObservableProperty] public partial string ChangeIcon { get; set; } = "ArrowUp";
-    [ObservableProperty] public partial bool HasChange { get; set; }
-    [ObservableProperty] public partial bool IsStickerList { get; set; }
-    [ObservableProperty] public partial bool IsStickerAlbum { get; set; }
-    [ObservableProperty] public partial bool IsOverview { get; set; } = true;
-    [ObservableProperty] public partial string StickersTitle { get; set; } = string.Empty;
-    [ObservableProperty] public partial string TopArtistsNote { get; set; } = string.Empty;
-    [ObservableProperty] public partial string TopAlbumsNote { get; set; } = string.Empty;
-    [ObservableProperty] public partial string TopSongsNote { get; set; } = string.Empty;
-    [ObservableProperty] public partial IReadOnlyList<ChartBar>? HourBars { get; set; }
-    [ObservableProperty] public partial IReadOnlyList<ChartBar>? DayBars { get; set; }
-    [ObservableProperty] public partial IReadOnlyList<ChartBar>? TimelineBars { get; set; }
-    [ObservableProperty] public partial int TimelineLabelEvery { get; set; } = 1;
-    [ObservableProperty] public partial string TimelineTitle { get; set; } = string.Empty;
-    [ObservableProperty] public partial string HourNote { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DayNote { get; set; } = string.Empty;
-    [ObservableProperty] public partial IReadOnlyDictionary<DateOnly, double>? CalendarDays { get; set; }
-    [ObservableProperty] public partial string CalendarNote { get; set; } = string.Empty;
-    [ObservableProperty] public partial string DiscoveredText { get; set; } = string.Empty;
-    [ObservableProperty] public partial bool HasDiscovered { get; set; }
-    [ObservableProperty] public partial string Footnote { get; set; } = string.Empty;
-    [ObservableProperty] public partial string? LeadArt { get; set; }
-    [ObservableProperty] public partial string LeadName { get; set; } = string.Empty;
-    [ObservableProperty] public partial bool HasLead { get; set; }
-    [ObservableProperty] public partial string FreshNote { get; set; } = string.Empty;
-
-    public uint CalendarColour { get; } = Shade("Turquoise");
-
-    public ObservableCollection<RecapStat> Recap { get; } = [];
-    public ObservableCollection<StickerGroup> StickerGroups { get; } = [];
-    public ObservableCollection<HoloTile> AlbumHolos { get; } = [];
-    public ObservableCollection<HoloTile> ArtistHolos { get; } = [];
-    [ObservableProperty] public partial bool HasAlbumHolos { get; set; }
-    [ObservableProperty] public partial bool HasArtistHolos { get; set; }
-
-    // Raised after the stickers list fills; true the first time in a visit, when the stickers should pop in.
-    public event EventHandler<bool>? StickersFilled;
-
-    // Raised with what goes in the Sticker Album, and whether the stickers should pop in (the first time in a visit).
-    public event EventHandler<(IReadOnlyList<Controls.AlbumSticker> Stickers, bool Pop)>? StickerAlbumReady;
-    private bool _albumShownThisVisit;
-    public ObservableCollection<HighlightTile> Highlights { get; } = [];
-    public ObservableCollection<MediaItem> TopArtists { get; } = [];
-    public ObservableCollection<MediaItem> TopAlbums { get; } = [];
-    public ObservableCollection<MediaItem> TopSongs { get; } = [];
-    public ObservableCollection<MediaItem> FreshFinds { get; } = [];
-
-    private static uint Shade(string family) => MelodayPalette.Families.First(f => f.Name == family).Original;
-
-    private static uint HourColour(int hour) => hour switch
-    {
-        < 5 => Shade("Violet"),
-        < 8 => Shade("Coral"),
-        < 12 => Shade("Amber"),
-        < 17 => Shade("Azure"),
-        < 20 => Shade("Persimmon"),
-        _ => Shade("Magenta"),
-    };
-
-    private TrendPeriod Period => SelectedPeriod?.Key switch
-    {
-        "month" => TrendPeriod.Month,
-        "year" => TrendPeriod.Year,
-        "all" or "stickers" or "album" => TrendPeriod.AllTime,
-        _ => TrendPeriod.Week,
-    };
-
-    partial void OnSelectedPeriodChanged(ChipTab value) => _ = LoadAsync();
-
-    public async Task LoadAsync()
-    {
-        var version = ++_version;
-        var period = Period;
-        var now = DateTimeOffset.Now;
-        var (report, calendar, streak) = await Task.Run(() =>
-        {
-            var plays = _log.Plays();
-            var today = DateOnly.FromDateTime(now.DateTime);
-            var days = ListeningTrends.Daily(plays, today.AddDays(-7 * 53), today);
-            return (ListeningTrends.Build(plays, period, now, _log.Skips(), _facts.Snapshot()), days, Streaks(days, today));
-        });
-        if (version != _version) return;
-        IsStickerList = SelectedPeriod?.Key == "stickers";
-        IsStickerAlbum = SelectedPeriod?.Key == "album";
-        IsOverview = !IsStickerList && !IsStickerAlbum;
-        if (!IsOverview)
-        {
-            ShowStickers(report);
-            await ResolveHolosAsync(report, now, version);
-            if (version == _version && IsStickerAlbum) FillStickerAlbum();
-            return;
-        }
-        Apply(report, calendar, streak, now);
-        await ResolveAsync(report, version);
-    }
-
-    private void Apply(TrendReport r, IReadOnlyDictionary<DateOnly, double> calendar, (int Current, int Best) streak, DateTimeOffset now)
-    {
-        var name = PeriodName(r.Period);
-        IsEmpty = r.IsEmpty;
-        HasData = !r.IsEmpty;
-        Summary = r.IsEmpty ? $"Nothing played {name.ToLowerInvariant()} yet" : $"{SelectedPeriod.Label} · {Time(r.Seconds)} · {Count(r.Plays, "song")}";
-        RecapEyebrow = r.Period == TrendPeriod.AllTime ? $"Since {r.From:MMMM yyyy}" : $"{SelectedPeriod.Label} so far";
-        RecapTime = Time(r.Seconds);
-        HasChange = r.Change is not null;
-        if (r.Change is { } change)
-        {
-            ChangeIcon = change >= 0 ? "ArrowUp" : "ArrowDown";
-            var against = r.Period switch { TrendPeriod.Week => "this time last week", TrendPeriod.Month => "this time last month", _ => "this time last year" };
-            ChangeText = Math.Abs(change) < 0.005 ? $"Level with {against}" : $"{Math.Abs(change):P0} {(change >= 0 ? "more" : "less")} than {against}";
-        }
-
-        Recap.Clear();
-        Recap.Add(new($"{r.Plays:N0}", r.Plays == 1 ? "Song played" : "Songs played"));
-        Recap.Add(new($"{r.Artists:N0}", r.Artists == 1 ? "Artist" : "Artists"));
-        Recap.Add(new($"{r.Albums:N0}", r.Albums == 1 ? "Album" : "Albums"));
-        if (r.Period != TrendPeriod.AllTime) Recap.Add(new($"{r.NewArtists:N0}", r.NewArtists == 1 ? "New artist" : "New artists"));
-        Recap.Add(new($"{r.ActiveDays:N0}", r.ActiveDays == 1 ? "Day listened" : "Days listened"));
-
-        TopArtistsNote = r.TopArtists.FirstOrDefault() is { } a ? $"{a.Name} leads with {Count(a.Plays, "play")} and {Time(a.Seconds)}" : "";
-        TopAlbumsNote = r.TopAlbums.FirstOrDefault() is { } al ? $"Your number one was played {Count(al.Plays, "time")}" : "";
-        TopSongsNote = r.TopSongs.FirstOrDefault() is { } s ? $"Your number one was played {Count(s.Plays, "time")}" : "";
-
-        string Hour(int h) => new DateTime(2000, 1, 1, h, 0, 0).ToString("h tt").ToLowerInvariant();
-        HourBars = r.Hours.Select((s, h) => new ChartBar(h % 6 == 0 ? Hour(h) : "", $"{Hour(h)}: {Time(s)}", s, HourColour(h))).ToList();
-        DayBars = r.Weekdays.Select((s, d) =>
-        {
-            var day = (DayOfWeek)((d + 1) % 7);
-            return new ChartBar(day.ToString()[..3], $"{day}s: {Time(s)}", s, d >= 5 ? Shade("Hot Pink") : Shade("Sky Blue"));
-        }).ToList();
-        HourNote = r.PeakHour is { } peak ? $"You listen most around {Hour(peak)}" : "";
-        DayNote = r.PeakDay is { } peakDay ? $"{peakDay}s are your biggest day" : "";
-
-        TimelineTitle = r.Period switch
-        {
-            TrendPeriod.Week => "Day by Day",
-            TrendPeriod.Month => "Day by Day",
-            TrendPeriod.Year => "Month by Month",
-            _ => "Year by Year",
-        };
-        TimelineBars = r.Timeline.Select(b => new ChartBar(b.Label, $"{b.Detail}: {Time(b.Seconds)}", b.Seconds, Shade("Turquoise"))).ToList();
-        TimelineLabelEvery = r.Timeline.Count switch { > 20 => 7, > 12 => (int)Math.Ceiling(r.Timeline.Count / 8.0), _ => 1 };
-
-        Highlights.Clear();
-        if (r.LongestSession is { } session)
-            Highlights.Add(new("Timer", "Longest session", ListeningTrends.Describe(session.Length), session.Start.ToString("dddd, MMMM d")));
-        if (r.BiggestDay is { } big)
-            Highlights.Add(new("Flame", "Biggest day", Time(big.Seconds), big.Day.ToString("dddd, MMMM d")));
-        if (r.TopSongs.FirstOrDefault() is { } top)
-            Highlights.Add(new("Repeat", "On repeat", Count(top.Plays, "play"), Items.TryGetValue(top.Key, out var song) ? song.Title : top.Name));
-        var sources = r.Sources.Where(s => s.Value > 0).OrderByDescending(s => s.Value).FirstOrDefault();
-        if (r.Plays > 0 && sources.Value > 0)
-        {
-            var share = (double)sources.Value / r.Plays;
-            Highlights.Add(new(SourceIcon(sources.Key), "Mostly from", SourceName(sources.Key), $"{share:P0} of your songs"));
-        }
-
-        CalendarDays = calendar;
-        CalendarNote = streak.Current > 0
-            ? $"{streak.Current:N0}-day streak going · longest this past year {streak.Best:N0} days"
-            : streak.Best > 0 ? $"Longest streak this past year: {streak.Best:N0} days. Play something today to start a new one." : "";
-
-        HasDiscovered = r.Period != TrendPeriod.AllTime && r.Discovered.Count > 0;
-        FreshNote = r.NewArtists == 1 ? "1 artist you'd never played before" : $"{r.NewArtists:N0} artists you'd never played before";
-        DiscoveredText = r.NewArtists switch
-        {
-            0 => "",
-            _ when r.NewArtists > r.Discovered.Count => $"{string.Join(", ", r.Discovered)} and {r.NewArtists - r.Discovered.Count:N0} more",
-            _ => string.Join(", ", r.Discovered),
-        };
-
-        Footnote = r.HasEstimates
-            ? "Kept on this PC. Songs from your Plex history before Meloday Music kept count are timed at a typical song's length."
-            : "Kept on this PC from what you play.";
-    }
-
-    public void BeginVisit()
-    {
-        _newThisVisit.Clear();
-        _stickersShownThisVisit = false;
-        _albumShownThisVisit = false;
-    }
-
-    private void FillStickerAlbum()
-    {
-        var stickers = new List<Controls.AlbumSticker>();
-        var earned = _book.Records.Where(r => r.Earned).ToList();
-        foreach (var r in earned)
-            stickers.Add(new Controls.AlbumSticker(r.Info.Id, $"{r.Info.Name}\n{r.Unlock!.Description}\nEarned {r.Unlock.When}", StickerTile.ImageFor(r.Info.Id, true), null, Controls.StickerShape.Sticker));
-        foreach (var b in AlbumHolos)
-            stickers.Add(new Controls.AlbumSticker(b.Key, $"{b.Title}\nAlbum of the Month, {b.Period} · {b.Detail}", null, b.Art, Controls.StickerShape.AlbumHolo));
-        foreach (var b in ArtistHolos)
-            stickers.Add(new Controls.AlbumSticker(b.Key, $"{b.Title}\nArtist of the Year, {b.Period} · {b.Detail}", null, b.Art, Controls.StickerShape.ArtistHolo));
-        Summary = $"Sticker Album · {earned.Count} of {Badges.All.Count} stickers" + (stickers.Count > earned.Count ? $" · {stickers.Count - earned.Count} holographic" : "");
-        StickerAlbumReady?.Invoke(this, (stickers, !_albumShownThisVisit));
-        _albumShownThisVisit = true;
-    }
-
-    public IReadOnlyDictionary<string, (double X, double Y)> AlbumSpots =>
-        _settings.Current.StickerAlbumSpots.Where(s => s.Value is { Length: 2 })
-            .ToDictionary(s => s.Key, s => (s.Value[0], s.Value[1]), StringComparer.Ordinal);
-
-    public void SaveAlbumSpots(IReadOnlyDictionary<string, (double X, double Y)> spots)
-    {
-        _settings.Current.StickerAlbumSpots = spots.ToDictionary(s => s.Key, s => new[] { Math.Round(s.Value.X, 4), Math.Round(s.Value.Y, 4) });
-        _settings.Save();
-    }
-
-    public HoloTile? HoloFor(string key) => AlbumHolos.Concat(ArtistHolos).FirstOrDefault(b => b.Key == key);
-
-    private static readonly IReadOnlyDictionary<BadgeGroup, string> GroupTitles = new Dictionary<BadgeGroup, string>
-    {
-        [BadgeGroup.When] = "When You Listen",
-        [BadgeGroup.Who] = "Who You Listen To",
-        [BadgeGroup.What] = "What You Play",
-        [BadgeGroup.Era] = "Eras and Sounds",
-        [BadgeGroup.How] = "How You Play",
-    };
-
-    private static StickerTile TileFor(StickerRecord r, bool isNew)
-    {
-        if (r.Unlock is { } unlock)
-            return new StickerTile(r.Info.Id, r.Info.Name, StickerTile.ImageFor(r.Info.Id, true), unlock.Description, $"Earned {unlock.When}", true, isNew);
-        return new StickerTile(r.Info.Id, r.Info.Name, StickerTile.ImageFor(r.Info.Id, false), r.Info.HowToEarn, string.Empty, false, false,
-            r.Progress?.Fraction ?? 0, r.Progress?.Text ?? string.Empty, r.Progress?.Fraction is not null);
-    }
-
-    private void ShowStickers(TrendReport report)
-    {
-        _book = report.Stickers;
-        var records = _book.Records;
-        var seen = _settings.Current.SeenStickers.ToHashSet(StringComparer.Ordinal);
-        var fresh = records.Where(r => r.Earned && !seen.Contains(r.Info.Id)).Select(r => r.Info.Id).ToList();
-        _newThisVisit.UnionWith(fresh);
-        if (fresh.Count > 0)
-        {
-            _settings.Current.SeenStickers = [.. seen.Concat(fresh).Order(StringComparer.Ordinal)];
-            _settings.Save();
-        }
-
-        StickerGroups.Clear();
-        foreach (var group in records.GroupBy(r => r.Info.Group))
-        {
-            var stickers = group.OrderByDescending(r => r.Earned).ThenByDescending(r => r.Progress?.Fraction ?? 0).Select(r => TileFor(r, _newThisVisit.Contains(r.Info.Id))).ToList();
-            StickerGroups.Add(new StickerGroup(GroupTitles[group.Key], $"{stickers.Count(p => p.Earned)} of {stickers.Count}", stickers));
-        }
-
-        var earned = _book.Earned;
-        StickersTitle = $"{earned} of {Badges.All.Count} Stickers";
-        Summary = earned == 0 ? "Stickers · Play some music to earn your first sticker"
-            : $"Stickers · {earned} of {Badges.All.Count} collected" + (_newThisVisit.Count > 0 ? $" · {_newThisVisit.Count} new" : "");
-        StickersFilled?.Invoke(this, !_stickersShownThisVisit);
-        _stickersShownThisVisit = true;
-    }
-
-    private async Task ResolveHolosAsync(TrendReport report, DateTimeOffset now, int version)
-    {
-        if (report.BadgeContext is not { } context) return;
-        var holos = await Task.Run(() => Badges.Holos(context, now));
-        await FetchAsync(holos.Select(b => b.Kind == HoloKind.AlbumOfTheMonth ? b.Key : b.ExampleTrack));
-        if (version != _version) return;
-        AlbumHolos.Clear();
-        ArtistHolos.Clear();
-        foreach (var b in holos)
-        {
-            if (b.Kind == HoloKind.AlbumOfTheMonth && Items.GetValueOrDefault(b.Key) is Album album)
-                AlbumHolos.Add(new HoloTile($"album:{b.Period:yyyy-MM}", album.Title, b.Period.ToString("MMMM yyyy"), Count(b.Plays, "play"), album.Thumb, album));
-            else if (b.Kind == HoloKind.ArtistOfTheYear && Items.GetValueOrDefault(b.ExampleTrack) is Track { ArtistRatingKey: { Length: > 0 } artistKey } track)
-                ArtistHolos.Add(new HoloTile($"artist:{b.Period.Year}", b.Name, b.Period.Year.ToString(), Count(b.Plays, "play"), track.ArtistThumb,
-                    new Artist { RatingKey = artistKey, Title = b.Name, Thumb = track.ArtistThumb }));
-        }
-        HasAlbumHolos = AlbumHolos.Count > 0;
-        HasArtistHolos = ArtistHolos.Count > 0;
-    }
-
-    public async Task<StickerDetails> DetailsAsync(string id)
-    {
-        var info = Badges.Info(id);
-        var record = _book.Records.FirstOrDefault(r => r.Info.Id == id);
-        if (record?.Unlock is not { } unlock)
-            return new StickerDetails(info, record, string.Empty, [], [], []);
-        var evidence = unlock.Evidence;
-        await FetchAsync(evidence.Tracks.Concat(evidence.Albums).Concat(evidence.Artists.Select(a => a.ExampleTrack)));
-        var tracks = evidence.Tracks.Select(k => Items.GetValueOrDefault(k)).OfType<Track>().ToList();
-        var albums = evidence.Albums.Select(k => Items.GetValueOrDefault(k)).OfType<Album>().ToList();
-        var artists = evidence.Artists
-            .Select(a => Items.GetValueOrDefault(a.ExampleTrack) is Track { ArtistRatingKey: { Length: > 0 } key } t
-                ? (new Artist { RatingKey = key, Title = a.Name, Thumb = t.ArtistThumb }, a.Note) : ((Artist, string)?)null)
-            .OfType<(Artist, string)>().ToList();
-        return new StickerDetails(info, record, evidence.Heading, tracks, albums, artists);
-    }
-
-    private async Task FetchAsync(IEnumerable<string> keys)
-    {
-        if (_session.Client is not { } client) return;
-        var missing = keys.Where(k => !string.IsNullOrEmpty(k) && !Items.ContainsKey(k)).Distinct().ToList();
-        if (missing.Count == 0) return;
-        try
-        {
-            foreach (var item in await client.GetItemsAsync(missing)) Items[item.RatingKey] = item;
-        }
-        catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException)
-        {
-        }
-    }
-
-    private async Task ResolveAsync(TrendReport r, int version)
-    {
-        if (_session.Client is not { } client)
-        {
-            TopArtists.Clear();
-            TopAlbums.Clear();
-            TopSongs.Clear();
-            return;
-        }
-        var keys = r.TopAlbums.Select(a => a.Key)
-            .Concat(r.TopSongs.Select(s => s.Key))
-            .Concat(r.TopArtists.Select(a => a.Example).OfType<string>())
-            .Concat(r.FreshFinds.Select(a => a.Example).OfType<string>())
-            .Where(k => !Items.ContainsKey(k)).Distinct().ToList();
-        if (keys.Count > 0)
+        if (client is null) return;
+        var missing = keys.OfType<string>().Where(k => k.Length > 0 && !Items.ContainsKey(k)).Distinct().ToList();
+        foreach (var group in missing.Chunk(100))
         {
             try
             {
-                foreach (var item in await client.GetItemsAsync(keys)) Items[item.RatingKey] = item;
+                foreach (var item in await client.GetItemsAsync(group)) Items[item.RatingKey] = item;
             }
             catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException)
             {
             }
         }
-        if (version != _version) return;
+    }
+}
 
-        Fill(TopAlbums, r.TopAlbums.Select(a => Items.GetValueOrDefault(a.Key)).OfType<Album>());
-        Fill(TopSongs, r.TopSongs.Select(s => Items.GetValueOrDefault(s.Key)).OfType<Track>());
-        static IEnumerable<Artist> Artists(IEnumerable<TopEntry> entries) => entries.Select(a => a.Example is { } k && Items.GetValueOrDefault(k) is Track { ArtistRatingKey: { Length: > 0 } artistKey } t
-            ? new Artist { RatingKey = artistKey, Title = a.Name, Thumb = t.ArtistThumb }
-            : null).OfType<Artist>().DistinctBy(a => a.RatingKey);
-        Fill(TopArtists, Artists(r.TopArtists));
-        Fill(FreshFinds, Artists(r.FreshFinds));
-        var lead = TopArtists.OfType<Artist>().FirstOrDefault();
-        HasLead = lead is not null;
-        LeadArt = lead?.Thumb;
-        LeadName = lead?.Title ?? string.Empty;
-        if (r.TopSongs.FirstOrDefault() is { } top && Items.TryGetValue(top.Key, out var song))
+/// <summary>One period or month of listening, as TrendReportView shows it. Each fact appears once.</summary>
+public sealed partial class TrendsViewModel(ListeningLog log, TrackFactsStore facts, PlexSession session, ArtworkService artwork, ILogger<TrendsViewModel> logger) : ObservableObject
+{
+    public const int ShortList = 5;
+    private const int MostHighlights = 3;
+    private const int FewestFreshFinds = 3;
+    // Shorter than this, the longest session is a figure in More Numbers rather than a story.
+    private static readonly TimeSpan LongSession = TimeSpan.FromHours(1);
+    // How long the totals wait for names and colour to arrive with them before showing on their own.
+    private static readonly TimeSpan TogetherWithin = TimeSpan.FromMilliseconds(800);
+
+    private static readonly ChipTab GenreTab = new("genres", "Genres");
+    private static readonly ChipTab DecadeTab = new("decades", "Decades");
+    private static readonly ChipTab HourTab = new("hours", "Time of Day");
+    private static readonly ChipTab DayTab = new("days", "Day of the Week");
+
+    private TrendPeriod _period = TrendPeriod.Month;
+    private (int Year, int Month)? _month;
+    private TrendReport? _report;
+    private object? _shown;
+    private int _version;
+
+    [ObservableProperty] public partial bool IsEmpty { get; set; }
+    [ObservableProperty] public partial bool HasData { get; set; }
+    [ObservableProperty] public partial string Total { get; set; } = string.Empty;
+    [ObservableProperty] public partial string TotalNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial string PlaysNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial IReadOnlyList<ChartBar>? TimelineBars { get; set; }
+    [ObservableProperty] public partial int TimelineLabelEvery { get; set; } = 1;
+    [ObservableProperty] public partial Brush? Tint { get; set; }
+
+    [ObservableProperty] public partial bool HasTops { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<TopChartEntry>? TopArtists { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<TopChartEntry>? TopSongs { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<TopChartEntry>? TopAlbums { get; set; }
+    [ObservableProperty] public partial bool HasMoreTops { get; set; }
+    [ObservableProperty] public partial int TopLimit { get; set; } = ShortList;
+
+    [ObservableProperty] public partial bool HasHighlights { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<TrendHighlight>? Highlights { get; set; }
+
+    [ObservableProperty] public partial IReadOnlyList<ChipTab> Patterns { get; set; } = [HourTab, DayTab];
+    [ObservableProperty] public partial ChipTab SelectedPattern { get; set; } = HourTab;
+    [ObservableProperty] public partial string PatternNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial bool ShowsGenres { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<ShareRow>? Genres { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<ChartBar>? PatternBars { get; set; }
+    [ObservableProperty] public partial int PatternLabelEvery { get; set; } = 1;
+
+    [ObservableProperty] public partial bool HasFreshFinds { get; set; }
+    [ObservableProperty] public partial IReadOnlyList<MediaItem>? FreshFinds { get; set; }
+    [ObservableProperty] public partial bool HasCalendar { get; set; }
+    [ObservableProperty] public partial IReadOnlyDictionary<DateOnly, double>? CalendarDays { get; set; }
+    [ObservableProperty] public partial string CalendarNote { get; set; } = string.Empty;
+    [ObservableProperty] public partial IReadOnlyList<NumberStat>? Numbers { get; set; }
+    [ObservableProperty] public partial bool HasEstimates { get; set; }
+
+    public void Show(TrendPeriod period)
+    {
+        (_period, _month) = (period, null);
+        _ = LoadAsync();
+    }
+
+    public void Show(int year, int month)
+    {
+        if (_month != (year, month))
         {
-            var index = Highlights.ToList().FindIndex(h => h.Label == "On repeat");
-            if (index >= 0) Highlights[index] = Highlights[index] with { Detail = $"{song.Title} · {((Track)song).DisplayArtist}", Art = song.Thumb };
+            // Another month's figures shouldn't show under this one's name while it loads.
+            HasData = IsEmpty = false;
+            TopLimit = ShortList;
+            _shown = null;
+            _report = null;
+        }
+        _month = (year, month);
+        _ = LoadAsync();
+    }
+
+    partial void OnSelectedPatternChanged(ChipTab value) => ShowPattern();
+
+    // Loads are started without being awaited, so a failure is logged here instead of vanishing.
+    public async Task LoadAsync()
+    {
+        try
+        {
+            await LoadCoreAsync();
+        }
+        catch (Exception ex)
+        {
+            _shown = null;
+            logger.LogError(ex, "Trends failed to load {Period} {Month}", _period, _month);
         }
     }
 
-    private static void Fill(ObservableCollection<MediaItem> target, IEnumerable<MediaItem> items)
+    private async Task LoadCoreAsync()
     {
-        target.Clear();
-        foreach (var item in items) target.Add(item);
+        var version = ++_version;
+        var now = DateTimeOffset.Now;
+        var (period, month) = (_period, _month);
+        var plays = log.Plays();
+        var known = facts.Snapshot();
+        // Coming back to a page with nothing new to show leaves it, and the place in it, alone.
+        var stamp = (period, month, now.Date, plays.Count, plays.Count == 0 ? default : plays[^1].At, known.Count, session.Client is null);
+        if (stamp.Equals(_shown)) return;
+
+        var (report, calendar, streak) = await Task.Run(() =>
+        {
+            var today = DateOnly.FromDateTime(now.DateTime);
+            var days = ListeningTrends.Daily(plays, today.AddDays(-7 * 53), today);
+            var r = month is { } m
+                ? ListeningTrends.BuildMonth(plays, m.Year, m.Month, now, log.Skips(), known)
+                : ListeningTrends.Build(plays, period, now, log.Skips(), known);
+            return (r, days, Streaks(days, today));
+        });
+        if (version != _version) return;
+
+        var details = DetailsAsync(report);
+        await Task.WhenAny(details, Task.Delay(TogetherWithin));
+        if (version != _version) return;
+        ShowTotals(report);
+        var tint = await details;
+        if (version != _version) return;
+        if ((Tint as SolidColorBrush)?.Color != tint) Tint = tint is { } colour ? new SolidColorBrush(colour) : null;
+
+        _report = report;
+        ShowTops(report);
+        var sessionShown = ShowHighlights(report);
+        ShowNumbers(report, sessionShown);
+        ShowPatterns(report);
+
+        HasCalendar = month is null && period == TrendPeriod.Year && !report.IsEmpty;
+        CalendarDays = calendar;
+        CalendarNote = streak.Current > 1 ? $"{streak.Current:N0} days in a row right now. Your longest run this past year is {streak.Best:N0}."
+            : streak.Best > 1 ? $"Your longest run this past year is {streak.Best:N0} days in a row." : "";
+        HasEstimates = report.HasEstimates;
+        _shown = stamp;
     }
+
+    // Looks up everything the report names, then takes the charts' colour from the top artist's photo. Without one they stay neutral.
+    private async Task<Windows.UI.Color?> DetailsAsync(TrendReport r)
+    {
+        await TrendItems.FetchAsync(session.Client, r.TopAlbums.Concat(r.TopSongs).Select(e => (string?)e.Key)
+            .Concat(r.TopArtists.Concat(r.FreshFinds).Select(a => a.Example))
+            .Concat([r.Milestones.LastOrDefault()?.Play.Track, r.Obsession?.Track, r.Comeback?.Example]));
+        var photo = TrendItems.Get<Track>(r.TopArtists.FirstOrDefault()?.Example)?.ArtistThumb;
+        if (photo is null || (await artwork.GetVibrantColorAsync(photo) ?? await artwork.GetDominantColorAsync(photo)) is not { } found) return null;
+        var c = MelodayPalette.Accent(found, dark: true);
+        return Windows.UI.Color.FromArgb(255, (byte)(c >> 16), (byte)(c >> 8), (byte)c);
+    }
+
+    /// <summary>What the share cards say about the period on screen, with the art they draw on disk. Null until it has loaded.</summary>
+    public async Task<(ShareStats Stats, uint? Photo)?> ShareAsync()
+    {
+        if (_report is not { IsEmpty: false } r) return null;
+        string Span()
+        {
+            if (_month is { } m) return new DateTime(m.Year, m.Month, 1).ToString("MMMM yyyy", CultureInfo.CurrentCulture);
+            return r.Period switch
+            {
+                TrendPeriod.Week => $"Week of {r.From.ToString("MMMM d", CultureInfo.CurrentCulture)}",
+                TrendPeriod.Month => r.From.ToString("MMMM yyyy", CultureInfo.CurrentCulture),
+                TrendPeriod.Year => r.From.ToString("yyyy", CultureInfo.InvariantCulture),
+                _ => $"Since {r.From.ToString("MMMM yyyy", CultureInfo.CurrentCulture)}",
+            };
+        }
+        // The artist line already names the guests, so a card leaves "(feat. …)" off the title.
+        static string Plain(string title) => Guests().Replace(title, "") is { Length: > 0 } t ? t : title;
+        async Task<IReadOnlyList<ShareLine>> Lines(IReadOnlyList<TopEntry> from, int pictures, Func<TopEntry, (string Title, string By, string? Art)?> about)
+        {
+            var lines = new List<ShareLine>();
+            foreach (var e in from)
+                if (about(e) is var (title, by, art))
+                    lines.Add(new ShareLine(title, by, e.Plays, lines.Count < pictures ? await artwork.GetLocalPathAsync(art, 1080) : null));
+            return lines;
+        }
+        var artists = await Lines(r.TopArtists, 1, e => (e.Name, "", TrendItems.Get<Track>(e.Example)?.ArtistThumb));
+        var songs = await Lines(r.TopSongs, 1, e => TrendItems.Get<Track>(e.Key) is { } t ? (Plain(t.Title), t.DisplayArtist ?? "", t.DisplayThumb) : null);
+        var albums = await Lines(r.TopAlbums, r.TopAlbums.Count, e => TrendItems.Get<Album>(e.Key) is { } a ? (a.Title, a.ArtistTitle ?? "", a.Thumb) : null);
+        var photo = TrendItems.Get<Track>(r.TopArtists.FirstOrDefault()?.Example)?.ArtistThumb;
+        var listener = CultureInfo.CurrentCulture.TextInfo.ToTitleCase(Persona(r.PeakHour ?? 0));
+        return (new ShareStats(Span(), r.Seconds, r.Artists, r.Lineup, artists, songs, albums, r.Hours, listener, Hour(r.PeakHour ?? 0)),
+            photo is null ? null : await artwork.GetVibrantColorAsync(photo));
+    }
+
+    private void ShowTotals(TrendReport r)
+    {
+        IsEmpty = r.IsEmpty;
+        HasData = !r.IsEmpty;
+        Total = Time(r.Seconds);
+        TotalNote = r.Period == TrendPeriod.AllTime && !r.IsComplete
+            ? $"of music since {r.From.ToString("MMMM yyyy", CultureInfo.CurrentCulture)}"
+            : "of music" + Compared(r);
+        var fresh = r.Period == TrendPeriod.AllTime || r.NewArtists == 0 ? ""
+            : r.NewArtists == r.Artists ? ", all new to you"
+            : $", {r.NewArtists:N0} new to you";
+        PlaysNote = $"{Count(r.Plays, "play")} across {Count(r.Artists, "artist")}{fresh}";
+        TimelineLabelEvery = r.Timeline.Count switch { > 20 => 7, > 12 => (int)Math.Ceiling(r.Timeline.Count / 8.0), _ => 1 };
+        TimelineBars = Keep(TimelineBars, r.Timeline.Select(b => new ChartBar(b.Label, $"{b.Detail}: {Time(b.Seconds)}", b.Seconds, Time(b.Seconds))));
+    }
+
+    private static string Compared(TrendReport r)
+    {
+        if (r.Change is not { } change) return "";
+        var against = r.IsComplete ? r.From.AddMonths(-1).ToString("MMMM", CultureInfo.CurrentCulture)
+            : r.Period switch { TrendPeriod.Week => "this time last week", TrendPeriod.Month => "this time last month", _ => "this time last year" };
+        if (r.PreviousSeconds is < 60) return $", up from almost nothing {(r.IsComplete ? "in " : "")}{against}";
+        return Math.Abs(change) < 0.005 ? $", the same as {against}" : $", {Math.Abs(change):P0} {(change >= 0 ? "more" : "less")} than {against}";
+    }
+
+    private void ShowTops(TrendReport r)
+    {
+        IEnumerable<TopChartEntry> Rank(IReadOnlyList<TopEntry> from, Func<TopEntry, (MediaItem? Item, string Title, string Artist, string Plays, string Note)> about)
+        {
+            var place = 0;
+            for (var i = 0; i < from.Count; i++)
+            {
+                var (item, title, artist, plays, note) = about(from[i]);
+                if (item is null) continue;
+                yield return new TopChartEntry(++place, item, title, artist, plays, note,
+                    from[i].PreviousRank is { } was ? was - (i + 1) : null, r.HasPreviousRanks && from[i].PreviousRank is null);
+            }
+        }
+
+        TopArtists = Keep(TopArtists, Rank(r.TopArtists, e =>
+        {
+            var lead = r.Spotlight is { } s && s.Artist.Key == e.Key ? s : null;
+            var since = lead is null ? ""
+                : lead.NewThisPeriod && r.Period != TrendPeriod.AllTime ? "New to you"
+                : $"First played {lead.FirstHeard.ToString("MMM d, yyyy", CultureInfo.CurrentCulture)}";
+            return (ArtistOf(e), e.Name, "", lead is null ? Count(e.Plays, "play") : $"{Count(e.Plays, "play")}, {Time(e.Seconds)}", since);
+        }));
+        TopSongs = Keep(TopSongs, Rank(r.TopSongs, e => TrendItems.Get<Track>(e.Key) is { } t
+            ? (t, t.Title, t.DisplayArtist ?? "", Count(e.Plays, "play"), "") : default));
+        TopAlbums = Keep(TopAlbums, Rank(r.TopAlbums, e => TrendItems.Get<Album>(e.Key) is { } a
+            ? (a, a.Title, a.ArtistTitle ?? "", Count(e.Plays, "play"), "") : default));
+        var lists = new[] { TopArtists, TopSongs, TopAlbums };
+        HasTops = lists.Any(l => l.Count > 0);
+        HasMoreTops = lists.Any(l => l.Count > ShortList);
+
+        var shown = TopArtists.Select(a => a.Title).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var fresh = r.FreshFinds.Where(f => !shown.Contains(f.Name)).Select(ArtistOf).OfType<MediaItem>().DistinctBy(a => a.RatingKey).ToList();
+        HasFreshFinds = fresh.Count >= FewestFreshFinds;
+        if (FreshFinds is null || !FreshFinds.Select(f => f.RatingKey).SequenceEqual(fresh.Select(f => f.RatingKey))) FreshFinds = fresh;
+    }
+
+    private static Artist? ArtistOf(TopEntry e) => TrendItems.Get<Track>(e.Example) is { ArtistRatingKey: { Length: > 0 } key } t
+        ? new Artist { RatingKey = key, Title = e.Name, Thumb = t.ArtistThumb } : null;
+
+    // The few best stories of the period, most special first. Returns whether the longest session is one of them.
+    private bool ShowHighlights(TrendReport r)
+    {
+        var all = new List<TrendHighlight>();
+        var sessionAt = -1;
+        string Day(DateTimeOffset at) => at.ToString(r.Period == TrendPeriod.AllTime ? "MMMM d, yyyy" : "dddd, MMMM d", CultureInfo.CurrentCulture);
+        // A song that has left the library can't be named, so there's no story to tell about it.
+        if (r.Milestones.LastOrDefault() is { } milestone && TrackName(milestone.Play.Track) is { } milestoneSong)
+            all.Add(new($"Your {Ordinal(milestone.Number)} play", milestoneSong, Day(milestone.Play.At), ArtFor(milestone.Play.Track), "Trophy"));
+        if (r.Obsession is { } obsession && TrackName(obsession.Track) is { } obsessionSong)
+            all.Add(new($"{obsession.Plays:N0} plays in one day", obsessionSong, Day(new DateTimeOffset(obsession.Day.ToDateTime(TimeOnly.MinValue))), ArtFor(obsession.Track), "Repeat"));
+        if (r.Comeback is { } comeback)
+            all.Add(new($"Back to {comeback.Artist}", $"Your first play of theirs in {Gap(comeback.Gap)}", Day(comeback.At),
+                TrendItems.Get<Track>(comeback.Example)?.ArtistThumb, "MicVocal", Round: true));
+        if (r.LongestSession is { } session && session.Length >= LongSession)
+        {
+            sessionAt = all.Count;
+            all.Add(new($"{ListeningTrends.Describe(session.Length)} in one sitting", "Your longest session", $"{Day(session.Start)}, from {session.Start.ToString("t", CultureInfo.CurrentCulture)}", null, "Timer"));
+        }
+        Highlights = Keep(Highlights, all.Take(MostHighlights));
+        HasHighlights = Highlights.Count > 0;
+        return sessionAt is >= 0 and < MostHighlights;
+    }
+
+    private void ShowNumbers(TrendReport r, bool sessionShown)
+    {
+        var days = DateOnly.FromDateTime(r.To.DateTime).DayNumber - DateOnly.FromDateTime(r.From.DateTime).DayNumber + 1;
+        var numbers = new List<NumberStat>
+        {
+            new($"{r.Songs:N0}", r.Songs == 1 ? "Different song" : "Different songs"),
+            new($"{r.Albums:N0}", r.Albums == 1 ? "Album" : "Albums"),
+            new(r.Period == TrendPeriod.AllTime ? $"{r.ActiveDays:N0}" : $"{r.ActiveDays:N0} of {days:N0}", "Days with music"),
+        };
+        if (r.NewSongs > 0 && r.Period != TrendPeriod.AllTime) numbers.Add(new($"{r.NewSongs:N0}", r.NewSongs == 1 ? "Song heard for the first time" : "Songs heard for the first time"));
+        if (r.BiggestDay is { } big)
+            numbers.Add(new(Time(big.Seconds), $"Biggest day, {big.Day.ToString(r.Period == TrendPeriod.AllTime ? "MMMM d, yyyy" : "MMMM d", CultureInfo.CurrentCulture)}"));
+        if (!sessionShown && r.LongestSession is { } session) numbers.Add(new(ListeningTrends.Describe(session.Length), "Longest session"));
+        if (r.FinishKnown >= 10)
+        {
+            numbers.Add(new(Percent((double)r.Finished / r.FinishKnown), "Heard all the way through"));
+            numbers.Add(new($"{r.Skips:N0}", r.Skips == 1 ? "Song skipped" : "Songs skipped"));
+        }
+        if (r.OldestYear is { } oldest) numbers.Add(new(oldest.ToString(CultureInfo.InvariantCulture), "Oldest release"));
+        if (r.Countries >= 2) numbers.Add(new($"{r.Countries:N0}", "Countries your artists come from"));
+        var source = r.Sources.Where(s => s.Value > 0).OrderByDescending(s => s.Value).FirstOrDefault();
+        if (source.Value > 0) numbers.Add(new(Percent((double)source.Value / r.Plays), $"Played from {SourceName(source.Key)}"));
+        Numbers = Keep(Numbers, numbers);
+    }
+
+    private void ShowPatterns(TrendReport r)
+    {
+        var tabs = new List<ChipTab>();
+        if (r.Genres.Count > 0) tabs.Add(GenreTab);
+        if (r.Decades.Count > 0) tabs.Add(DecadeTab);
+        tabs.AddRange([HourTab, DayTab]);
+        var first = PatternBars is null && Genres is null;
+        if (!Patterns.SequenceEqual(tabs)) Patterns = tabs;
+        if (first || !tabs.Contains(SelectedPattern)) SelectedPattern = tabs[0];
+        ShowPattern();
+    }
+
+    // One chart at a time, with what it says in a line above it.
+    private void ShowPattern()
+    {
+        if (_report is not { IsEmpty: false } r || SelectedPattern is null) return;
+        ShowsGenres = SelectedPattern == GenreTab;
+        if (ShowsGenres)
+        {
+            var fill = Tint ?? (Brush)Application.Current.Resources["MelodayAccentBrush"];
+            Genres = r.Genres.Select(g => new ShareRow(GenreName(g.Name), Percent(g.Share), g.Share, fill)).ToList();
+            PatternNote = r.Genres.Count > 0 ? $"{GenreName(r.Genres[0].Name)} led the way, at {Percent(r.Genres[0].Share)} of your listening." : "";
+            return;
+        }
+        IEnumerable<ChartBar> bars;
+        if (SelectedPattern == DecadeTab)
+        {
+            bars = r.Decades.Select(d => new ChartBar(d.Name, $"{d.Name}: {Time(d.Seconds)} ({Percent(d.Share)})", d.Seconds, Percent(d.Share)));
+            PatternLabelEvery = 1;
+            PatternNote = r.MedianYear is { } year && r.Decades.MaxBy(d => d.Seconds) is { } lead ? $"Mostly the {lead.Name}. Half of what you played came out in {year} or later." : "";
+        }
+        else if (SelectedPattern == DayTab)
+        {
+            bars = r.Weekdays.Select((s, d) =>
+            {
+                var day = (DayOfWeek)((d + 1) % 7);
+                return new ChartBar(CultureInfo.CurrentCulture.DateTimeFormat.GetAbbreviatedDayName(day), $"{DayName(day)}: {Time(s)}", s, Time(s));
+            });
+            PatternLabelEvery = 1;
+            PatternNote = r.PeakDay is { } peakDay ? $"You listen most on {DayName(peakDay)}s." : "";
+        }
+        else
+        {
+            bars = r.Hours.Select((s, h) => new ChartBar(h % 6 == 0 ? Hour(h) : "", $"{Hour(h)}: {Time(s)}", s, Hour(h)));
+            PatternLabelEvery = 6;
+            PatternNote = r.PeakHour is { } peak ? $"{Persona(peak)}. You listen most around {Hour(peak)}." : "";
+        }
+        PatternBars = Keep(PatternBars, bars);
+    }
+
+    private static string Hour(int h) => new DateTime(2000, 1, 1, h, 0, 0).ToString("h tt", CultureInfo.CurrentCulture).ToLowerInvariant();
+    private static string DayName(DayOfWeek day) => CultureInfo.CurrentCulture.DateTimeFormat.GetDayName(day);
+
+    // The list already shown when the new one is the same, so the page doesn't rebuild what hasn't changed.
+    private static IReadOnlyList<T> Keep<T>(IReadOnlyList<T>? shown, IEnumerable<T> next)
+    {
+        var list = next.ToList();
+        return shown is not null && shown.Count == list.Count && shown.Zip(list).All(p => Same(p.First, p.Second)) ? shown : list;
+    }
+
+    // Artists are made afresh on every load, so a chart's lines compare by which item they're about rather than by the object.
+    private static bool Same(object? a, object? b) => a is TopChartEntry x && b is TopChartEntry y
+        ? x.Item.RatingKey == y.Item.RatingKey && x with { Item = y.Item } == y
+        : Equals(a, b);
+
+    private static string Persona(int hour) => hour switch
+    {
+        < 5 => "Late-night listener",
+        < 9 => "Early riser",
+        < 12 => "Morning person",
+        < 17 => "Afternoon listener",
+        < 21 => "Evening listener",
+        _ => "Night owl",
+    };
+
+    private static string? ArtFor(string key) => TrendItems.Get<Track>(key)?.DisplayThumb;
+
+    private static string? TrackName(string key) => TrendItems.Get<Track>(key) is { } t ? $"{t.Title} by {t.DisplayArtist}" : null;
+
+    // Plex writes some genres as "Alternative r&b" and "Edm".
+    private static string GenreName(string name) => Acronym().Replace(WordStart().Replace(name, m => m.Value.ToUpperInvariant()), m => m.Value.ToUpperInvariant());
+
+    [GeneratedRegex(@"(?<![\w'’])(?!(?:and|of|the|n)\b)\p{Ll}")] private static partial Regex WordStart();
+    [GeneratedRegex(@"\b(?:edm|idm|ebm|uk|us|dj)\b", RegexOptions.IgnoreCase)] private static partial Regex Acronym();
+    [GeneratedRegex(@"\s*[\(\[](?:feat|ft|featuring|with)\b[^\)\]]*[\)\]]", RegexOptions.IgnoreCase)] private static partial Regex Guests();
+
+    private static string Gap(TimeSpan gap)
+    {
+        var days = gap.TotalDays;
+        if (days >= 730) return $"{(int)(days / 365):N0} years";
+        if (days >= 365) return "over a year";
+        return $"{(int)(days / 30.4)} months";
+    }
+
+    private static string Ordinal(int n)
+    {
+        var suffix = (n % 100) is 11 or 12 or 13 ? "th" : (n % 10) switch { 1 => "st", 2 => "nd", 3 => "rd", _ => "th" };
+        return n == 1 ? "first" : $"{n:N0}{suffix}";
+    }
+
+    private static string Percent(double share) => share is > 0 and < 0.01 ? "under 1%" : share.ToString("P0", CultureInfo.CurrentCulture);
 
     private static (int Current, int Best) Streaks(IReadOnlyDictionary<DateOnly, double> days, DateOnly today)
     {
@@ -458,30 +471,15 @@ public sealed partial class TrendsViewModel : ObservableObject
         return (current, best);
     }
 
-    private static string PeriodName(TrendPeriod p) => p switch
-    {
-        TrendPeriod.Week => "This week",
-        TrendPeriod.Month => "This month",
-        TrendPeriod.Year => "This year",
-        _ => "Ever",
-    };
-
     private static string Time(double seconds) => ListeningTrends.Describe(TimeSpan.FromSeconds(seconds));
     private static string Count(int n, string one) => $"{n:N0} {(n == 1 ? one : one + "s")}";
 
     private static string SourceName(ListenSource s) => s switch
     {
         ListenSource.Meloday => "Meloday",
-        ListenSource.Mix => "Your mixes",
-        ListenSource.Radio => "Radio",
-        _ => "Your library",
-    };
-
-    private static string SourceIcon(ListenSource s) => s switch
-    {
-        ListenSource.Meloday => "Sparkles",
-        ListenSource.Mix => "Sparkles",
-        ListenSource.Radio => "Radio",
-        _ => "Library",
+        ListenSource.Mix => "your mixes",
+        ListenSource.Radio => "radio",
+        ListenSource.Playlist => "your playlists",
+        _ => "your library",
     };
 }

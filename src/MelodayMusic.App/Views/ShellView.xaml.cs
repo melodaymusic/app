@@ -201,7 +201,7 @@ public sealed partial class ShellView : UserControl
         if (charts) _items.Insert(at, _chartsItem);
         NavList.ItemsSource = null;
         NavList.ItemsSource = _items;
-        if (_navigation.CurrentPage == typeof(TrendsPage) && !trends || _navigation.CurrentPage == typeof(ChartsPage) && !charts)
+        if (!trends && (_navigation.CurrentPage == typeof(TrendsPage) || _navigation.CurrentPage == typeof(ReplayPage) || _navigation.CurrentPage == typeof(ReplayMonthPage)) || _navigation.CurrentPage == typeof(ChartsPage) && !charts)
             _navigation.NavigateRoot(typeof(HomePage));
         else if (IsLoaded) OnNavigated(this, null);
     }

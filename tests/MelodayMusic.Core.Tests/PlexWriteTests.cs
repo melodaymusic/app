@@ -27,7 +27,7 @@ public class PlexWriteTests
         var http = new PlexHttp(new HttpClient(recorder), identity, NullLogger<PlexHttp>.Instance);
         var server = new PlexServer { MachineIdentifier = "machine1", Name = "Test", AccessToken = "secret" };
         var connection = new ServerConnection { Uri = new Uri("https://plex.test:32400/") };
-        return (new PlexServerClient(http, server, connection, new ResponseCache(), NullLogger.Instance), recorder);
+        return (new PlexServerClient(http, server, connection, new ResponseCache()), recorder);
     }
 
     private static Dictionary<string, string> Query(Uri uri) =>

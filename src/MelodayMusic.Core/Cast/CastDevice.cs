@@ -7,13 +7,7 @@ public enum CastKind
 }
 
 public sealed record CastDevice(string Id, string Name, CastKind Kind, string Host, int Port, string? Model = null,
-    Uri? ControlUrl = null, Uri? VolumeUrl = null)
-{
-    public bool IsSpeaker => Kind == CastKind.Upnp
-        ? Model?.Contains("Sonos", StringComparison.OrdinalIgnoreCase) != false
-        : Model is { } m && (m.Contains("Home", StringComparison.OrdinalIgnoreCase) || m.Contains("Nest", StringComparison.OrdinalIgnoreCase)
-                             || m.Contains("Audio", StringComparison.OrdinalIgnoreCase));
-}
+    Uri? ControlUrl = null, Uri? VolumeUrl = null);
 
 public enum CastState
 {

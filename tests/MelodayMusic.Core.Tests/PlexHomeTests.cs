@@ -155,7 +155,7 @@ public class PlexHomeTests
         var http = plex.Http();
         var store = new MemoryCredentials { Saved = stored };
         var session = new PlexSession(new PlexTvClient(http), http, new ConnectionSelector(http, NullLogger<ConnectionSelector>.Instance), store,
-            new SettingsStore(Path.Combine(folder, "settings.json"), NullLogger<SettingsStore>.Instance), new ResponseCache(), NullLoggerFactory.Instance);
+            new SettingsStore(Path.Combine(folder, "settings.json"), NullLogger<SettingsStore>.Instance), new ResponseCache(), NullLogger<PlexSession>.Instance);
         return (session, store, folder);
     }
 

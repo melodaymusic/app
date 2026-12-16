@@ -3,6 +3,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:controls="using:MelodayMusic.Controls"
+    xmlns:helpers="using:MelodayMusic.Helpers"
     IsTabStop="False">
 
     <Grid x:Name="Host">
@@ -30,7 +31,7 @@
             <ListView.ItemTemplate>
                 <DataTemplate x:DataType="controls:IChipTab">
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <controls:LucideIcon Icon="{x:Bind Icon}" Width="{StaticResource MelodayIconM}" Height="{StaticResource MelodayIconM}" />
+                        <controls:LucideIcon Icon="{x:Bind Icon}" Visibility="{x:Bind helpers:Format.VisibleIfText(Icon)}" Width="{StaticResource MelodayIconM}" Height="{StaticResource MelodayIconM}" />
                         <TextBlock Text="{x:Bind Label}" Style="{StaticResource MelodayBodyText}" VerticalAlignment="Center" />
                     </StackPanel>
                 </DataTemplate>

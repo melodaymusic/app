@@ -163,15 +163,6 @@ public sealed class ArtistLogoService
         return true;
     }
 
-    public async Task<bool> UseOwnAsync(Artist artist, byte[] image)
-    {
-        var key = KeyFor(artist);
-        var prepared = await PrepareAsync(image, key, "own-" + DateTime.UtcNow.Ticks, requireTransparency: false).ConfigureAwait(false);
-        if (prepared is null) return false;
-        await ReplaceAsync(key, new Entry { File = Path.GetFileName(prepared.Path), Aspect = prepared.Aspect, Chosen = true, CheckedAt = DateTimeOffset.UtcNow }).ConfigureAwait(false);
-        return true;
-    }
-
     public async Task<int> ImportAsync(IReadOnlyList<(Artist Artist, LogoFile Logo)> logos, IProgress<int>? progress = null)
     {
         var prepared = new List<(string Key, Entry Entry)>();
@@ -200,9 +191,6 @@ public sealed class ArtistLogoService
         _log.LogInformation("Imported {Count} of {Total} artist logos", prepared.Count, logos.Count);
         return prepared.Count;
     }
-
-    public Task UseNameAsync(Artist artist) =>
-        ReplaceAsync(KeyFor(artist), new Entry { UseName = true, Chosen = true, CheckedAt = DateTimeOffset.UtcNow });
 
     public Task ResetAsync(Artist artist) => ReplaceAsync(KeyFor(artist), null);
 

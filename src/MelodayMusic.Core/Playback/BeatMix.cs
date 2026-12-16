@@ -391,10 +391,10 @@ public static class BeatMix
 
         return ratio is { } r
             ? Matched(outgoing, incoming, r, harmony, liveEnd, soundEnd, earliest, inStart, downbeats, j, arrival, outVocals, inVocals)
-            : Unmatched(outgoing, incoming, harmony, soundEnd, earliest, inStart, downbeats, j, arrival);
+            : Unmatched(outgoing, incoming, soundEnd, earliest, inStart, downbeats, j, arrival);
     }
 
-    private static BeatMixPlan Unmatched(AudioAnalysis outgoing, AudioAnalysis incoming, double harmony, double soundEnd, double earliest, double inStart,
+    private static BeatMixPlan Unmatched(AudioAnalysis outgoing, AudioAnalysis incoming, double soundEnd, double earliest, double inStart,
         List<double> downbeats, int j, (double At, int IntroBars, double Level) arrival)
     {
         var beat = outgoing.BeatPeriod;

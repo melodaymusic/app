@@ -1,5 +1,4 @@
 using MelodayMusic.Core.Playlists;
-using Xunit;
 
 namespace MelodayMusic.Core.Tests;
 

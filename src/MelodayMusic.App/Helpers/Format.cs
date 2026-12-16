@@ -5,16 +5,11 @@ namespace MelodayMusic.Helpers;
 
 public static class Format
 {
-    public static string StationCoverName(Core.Models.Station station) =>
-        station.StationKind == Core.Models.StationKind.Flagship ? "Pulse" : station.Title.EndsWith(" Radio", StringComparison.Ordinal) ? station.Title[..^6] : station.Title;
+    public static string StationCoverName(Station station) =>
+        station.StationKind == StationKind.Flagship ? "Pulse" : station.Title.EndsWith(" Radio", StringComparison.Ordinal) ? station.Title[..^6] : station.Title;
 
     /// <summary>The playlist label on a station's cover, top right, as "Mix" is on a mix's: "Live" for a live station, "Radio" otherwise.</summary>
-    public static string StationCoverTitle(Core.Models.Station station) => station.IsLive ? "Live" : "Radio";
-
-    /// <summary>No station carries a badge beside its mark any more: "Live" sits top right with the other cover labels.</summary>
-    public static string StationBadge(Core.Models.Station station) => string.Empty;
-
-    public static string StationCoverLabel(Core.Models.Station station) => StationCoverName(station);
+    public static string StationCoverTitle(Station station) => station.IsLive ? "Live" : "Radio";
 
     /// <summary>A mix's cover text: the name bottom left, and "Mix" (or "Radio" for a radio mix) as the label top right.</summary>
     public static (string Name, string Label) MixCoverText(MediaItem mix) => MixCoverText(mix.Title, mix is BuiltMix { RatingKey: not "mix:discovery" });
@@ -59,15 +54,11 @@ public static class Format
     public static string Count(int? count, string singular, string plural) =>
         count is null ? string.Empty : count == 1 ? $"1 {singular}" : $"{count:N0} {plural}";
 
-    public static string TagCount(int? count, TagKind kind) =>
-        kind == TagKind.Mood ? Count(count, "track", "tracks") : Count(count, "album", "albums");
-
     public static Visibility VisibleIf(bool value) => value ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility CollapsedIf(bool value) => value ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility VisibleIfText(string? s) => string.IsNullOrWhiteSpace(s) ? Visibility.Collapsed : Visibility.Visible;
     public static Visibility VisibleIfAny(int count) => count > 0 ? Visibility.Visible : Visibility.Collapsed;
     public static Visibility VisibleIfNotNull(object? o) => o is null ? Visibility.Collapsed : Visibility.Visible;
-    public static string Upper(string? s) => s?.ToUpperInvariant() ?? string.Empty;
     public static bool Not(bool value) => !value;
 
     public static string Ago(DateTimeOffset when)
@@ -111,6 +102,4 @@ public static class Format
         if (a.TrackCount is > 0) parts.Add(a.TrackCount == 1 ? "1 track" : $"{a.TrackCount} tracks");
         return string.Join(" · ", parts);
     }
-
-    public static double StarsFromRating(double? rating) => rating is { } r and >= 0 ? r / 2.0 : -1;
 }

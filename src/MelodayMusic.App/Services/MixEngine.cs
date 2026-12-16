@@ -320,8 +320,6 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
         return true;
     }
 
-    public bool HasScheduledMix => _scheduled is not null;
-
     public void CancelMix()
     {
         lock (_gate) CancelScheduledLocked();
@@ -448,7 +446,7 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
 
     private int Render(float[] buffer, int offset, int count)
     {
-        var made = 0;
+        int made;
         var watch = PerfMonitor.IsEnabled ? WatchRender() : 0L;
         // NAudio passes a byte buffer viewed as floats, so Array.Clear would only clear a quarter of it.
         for (var i = offset; i < offset + count; i++) buffer[i] = 0;

@@ -1,0 +1,38 @@
+<Page
+    x:Class="MelodayMusic.Views.ReplayPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MelodayMusic.Controls"
+    xmlns:vm="using:MelodayMusic.ViewModels"
+    NavigationCacheMode="Enabled"
+    Background="Transparent">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <controls:PageHeader Padding="{StaticResource MelodayPageHeaderPadding}" Title="Monthly Replay" />
+
+        <!-- The covers carry the month and year, so nothing is repeated under them. -->
+        <GridView Grid.Row="1" Padding="{StaticResource MelodayGridPadding}" ItemsSource="{x:Bind ViewModel.Months}"
+                  SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnMonthClick"
+                  ItemContainerStyle="{StaticResource MelodayTileItemStyle}" controls:ResponsiveGrid.MinItemWidth="190" controls:ResponsiveGrid.ExtraHeight="26"
+                  AutomationProperties.Name="Months" AutomationProperties.AutomationId="ReplayGrid">
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="vm:ReplayMonth">
+                    <controls:CardSlot>
+                        <controls:AspectBox AutomationProperties.Name="{x:Bind AutomationName, Mode=OneWay}" ToolTipService.ToolTip="{x:Bind Total, Mode=OneWay}">
+                            <controls:ArtworkImage SourcePath="{x:Bind Cover, Mode=OneWay}" DecodeSize="480" PlaceholderIcon="CalendarDays"
+                                                   ArtworkCornerRadius="{StaticResource MelodayRadiusArtwork}" />
+                        </controls:AspectBox>
+                    </controls:CardSlot>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+
+        <controls:PageStateView Grid.Row="1" SkeletonKind="None" IsEmpty="{x:Bind ViewModel.IsEmpty, Mode=OneWay}" EmptyIcon="CalendarDays"
+                                EmptyTitle="No Months Yet" EmptyText="Play some music and your first month shows up here." />
+    </Grid>
+</Page>

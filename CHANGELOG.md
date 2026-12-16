@@ -7,15 +7,14 @@ New
 - Plays from Meloday, mixes, radio and Made by Meloday playlists don't count toward My Obsessions. Plays in other Plex apps do.
 - When there isn't enough listening to fill a list by its usual rules, its description says which rule gave a little. Each description also names the artist on the cover and the day the list was made.
 - Home has a slow glow at the top in the colours of the current Meloday cover, drifting with the page as you scroll.
-- Trends has 39 stickers to collect, up from 11 listening traits. Each is one thing you did, from Night Owl and Hot Streak to Rabbit Hole, Countdown, Crate Digger and Deck the Halls. Each has its own colours and shape, on crinkly vinyl with a white border.
-- A sticker is yours to keep once you earn it, dated the moment you did it. Ones you haven't earned show how close you've come, like "Your best night so far: 7 of 10 songs".
-- Trends has a Stickers tab listing every sticker, grouped by what it says about your listening, and new ones have a dot the first time you see them.
-- Pick a sticker to see what you did and the songs, albums or artists behind it, with Play These Songs.
-- The Sticker Album tab lays the stickers you've earned out on a soft, grainy page in Meloday colours. Hover over one to see what it is, drag them anywhere, and Tidy Up puts them back. Your layout is kept.
-- You also collect holographic stickers: your most-played album of every month and artist of every year, on their covers and photos. Move the pointer over one and the foil shifts colour.
-- Release years, genres, countries and live, remix, acoustic and instrumental versions for the stickers come from your Plex library, read in the background the first time you open Trends.
+- Trends has Monthly Replay: a cover for every month you've listened, each with the photo of one of that month's top artists. Pick a month to see how it went next to the month before. Back takes you to the covers, then to Trends.
+- Trends has a new layout. Each period opens with your listening time and a chart of it, then your top artists, songs and albums side by side, with arrows on the ones that moved. Show Top 10 opens all three.
+- Pick a song in Top Songs to play from there down the chart.
+- Share turns any Trends period or Monthly Replay month into a picture to post. There are five styles: Portrait (your top artist's photo), Sunburst (your day as a sun), Lineup (your top artists as a festival poster), Record (your top songs) and Collage (your top album covers). Pick story or square and one of seven colours, then save it as a PNG or copy it. The picture is made on your PC and isn't uploaded anywhere.
+- Highlights picks out up to three moments from each period, like your 1,000th play, the song you couldn't stop playing in one day, the artist you came back to after months away or your longest session. More Numbers at the bottom has the rest, such as first listens and how far back your music goes.
+- How You Listened shows your genres, decades, times of day and days of the week, one chart at a time. Genres, release years and countries come from your Plex library, read in the background the first time you open Trends.
 - Artist, tag and built mixes, radio stations and artist Essentials can be kept on Plex too. Choose Keep on Plex from a mix's menu, or the button on an Essentials page, and it becomes a Plex playlist that other Plex apps can play. Mixes get a fresh run of songs every day. Each one goes over with its Meloday cover.
-- Meloday Music now notes the songs you skip and the ones you hear through, for the Channel Surfer and Faithful Listener stickers. Skips don't count as plays anywhere else.
+- Meloday Music now notes the songs you skip and the ones you hear through, for More Numbers in Trends. Skips don't count as plays anywhere else.
 
 Changed
 - Meloday is now made from your taste profile, more like a daylist. About half of each mix is songs you keep coming back to at this time of day and on this kind of day. The rest is songs you haven't been playing that fit the same moment by artist, genre, mood and sound. Adventure in Settings moves the balance.
@@ -36,9 +35,11 @@ Fixed
 - The Last.fm Top 100 playlist on Plex says it no longer updates when the charts need Pro, and Settings can remove it from Plex.
 - Adding a Last.fm API key works again.
 - When a chart can't load, the message names the service that let it down. Plex hiccups no longer read as Last.fm being down.
+- If your Meloday playlist is deleted on Plex while Keep on Plex is on, Meloday Music makes a new one within about 10 minutes, or straight away when you turn Keep on Plex off and on again. Before, it showed an error and stopped updating. Mixes and Essentials kept on Plex come back within the hour too.
 - Keeping a mix or Essentials on Plex no longer shows "Something went wrong" after the playlist is made.
 - The icon-only sidebar in a narrow window no longer cuts its icons and highlight off on the right.
 - Artwork on detail pages has its shadow rounded to match, so no square corners show under the cover.
+- Artist pages show an artist's Essentials once, even when there's a playlist of the same name on Plex. Playlists and mixes Meloday keeps on Plex don't show up a second time there or in Jump Back In.
 - Artist pages fill Top Songs to 10 when the artist has enough songs.
 - The Top Songs list fills its card next to Latest Release.
 

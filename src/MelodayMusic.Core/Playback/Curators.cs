@@ -43,8 +43,6 @@ public static class Curators
         _ => "Plays in the order it was queued.",
     };
 
-    public static bool NeedsAudio(Curator curator) => curator == Curator.Smooth;
-
     public static double Distance(Track a, Track b)
     {
         var sim = 0.45 * Overlap(a.Genres, b.Genres)

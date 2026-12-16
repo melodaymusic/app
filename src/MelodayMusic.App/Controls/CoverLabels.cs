@@ -78,14 +78,12 @@ public sealed class CoverTextLayer : Grid
         SetSize(_name, CoverType.NameSize, CoverType.NameLine);
     }
 
-    /// <summary>The playlist label, top right.</summary>
     public string Label
     {
         get => _label.Text;
         set => Fit(_label, value, CoverType.LabelSize, CoverType.LabelLine / CoverType.LabelSize, CoverType.LabelLines, CoverType.LabelWeight);
     }
 
-    /// <summary>The name, bottom left.</summary>
     public string Title
     {
         get => _name.Text;
@@ -138,7 +136,6 @@ public sealed partial class CoverLabels : Grid
         Children.Add(new Viewbox { Stretch = Stretch.Uniform, Child = _text });
     }
 
-    /// <summary>The name, bottom left.</summary>
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
         nameof(Title), typeof(string), typeof(CoverLabels), new PropertyMetadata(string.Empty, (d, e) => ((CoverLabels)d)._text.Title = e.NewValue as string ?? string.Empty));
 
@@ -148,7 +145,6 @@ public sealed partial class CoverLabels : Grid
         set => SetValue(TitleProperty, value);
     }
 
-    /// <summary>The playlist label, top right.</summary>
     public static readonly DependencyProperty LabelProperty = DependencyProperty.Register(
         nameof(Label), typeof(string), typeof(CoverLabels), new PropertyMetadata(string.Empty, (d, e) => ((CoverLabels)d)._text.Label = e.NewValue as string ?? string.Empty));
 

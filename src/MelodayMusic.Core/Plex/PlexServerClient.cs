@@ -3,7 +3,6 @@ using System.Text;
 using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex.Dto;
-using Microsoft.Extensions.Logging;
 
 namespace MelodayMusic.Core.Plex;
 
@@ -30,15 +29,13 @@ public sealed class PlexServerClient
 
     private readonly PlexHttp _http;
     private readonly ResponseCache _cache;
-    private readonly ILogger _log;
 
-    public PlexServerClient(PlexHttp http, PlexServer server, ServerConnection connection, ResponseCache cache, ILogger log)
+    public PlexServerClient(PlexHttp http, PlexServer server, ServerConnection connection, ResponseCache cache)
     {
         _http = http;
         Server = server;
         Connection = connection;
         _cache = cache;
-        _log = log;
         BaseUri = new Uri(connection.Uri.AbsoluteUri.TrimEnd('/') + "/");
     }
 

@@ -5,9 +5,20 @@ namespace MelodayMusic.Services;
 
 public static class PlexPlaylistSync
 {
+    /// <summary>True when the saved playlist is no longer on Plex, such as after it was deleted in another Plex app.</summary>
+    public static async Task<bool> GoneAsync(PlexServerClient client, string? savedKey, CancellationToken ct = default)
+    {
+        if (savedKey is null) return true;
+        // The response cache would keep answering with the deleted playlist, so ask Plex itself.
+        using var _ = PlexServerClient.Uncached();
+        try { return await client.GetPlaylistAsync(savedKey, ct).ConfigureAwait(false) is null; }
+        catch (PlexApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { return true; }
+    }
+
     public static async Task<string?> SyncAsync(PlexServerClient client, string? savedKey, string title, string description,
         IReadOnlyList<Track> tracks, string? coverPath, CancellationToken ct = default)
     {
+        using var uncached = PlexServerClient.Uncached();
         var keys = tracks.Select(t => t.RatingKey).ToList();
         Playlist? playlist = null;
         if (savedKey is not null)

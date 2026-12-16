@@ -1,6 +1,5 @@
 using MelodayMusic.Core.Artwork;
 using MelodayMusic.Core.Covers;
-using Xunit;
 
 namespace MelodayMusic.Core.Tests;
 

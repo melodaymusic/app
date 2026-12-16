@@ -213,7 +213,7 @@ public sealed class TrendingService
             ArtistPositions = _chartHistory.Get(scope + ":artists");
         }
     }
-    /// <summary>Says which service let the chart down, since a Plex hiccup used to read as Last.fm being down.</summary>
+    /// <summary>Names the service that let the chart down: matching it needs both Last.fm and Plex.</summary>
     private string ChartError(Exception ex) => ex switch
     {
         PlexException => "Your Plex server didn't answer while the chart was matched. Try again shortly.",
@@ -499,6 +499,7 @@ public sealed class TrendingService
     }
     private async Task SyncAsync(PlexServerClient client, string section, IReadOnlyList<Track> tracks)
     {
+        using var uncached = PlexServerClient.Uncached();
         await _sync.WaitAsync().ConfigureAwait(false);
         try
         {

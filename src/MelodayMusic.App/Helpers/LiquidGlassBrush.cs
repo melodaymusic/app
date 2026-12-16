@@ -3,7 +3,6 @@ using Microsoft.Graphics.Canvas.Effects;
 using Microsoft.UI.Composition;
 using Microsoft.UI.Xaml.Media;
 using Windows.Storage.Streams;
-using System.IO;
 using Windows.UI;
 
 namespace MelodayMusic.Helpers;

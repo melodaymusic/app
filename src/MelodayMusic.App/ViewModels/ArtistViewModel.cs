@@ -221,7 +221,10 @@ public sealed partial class ArtistViewModel : ViewModelBase
             if (essentials is not null) FeaturedPlaylists.Add(essentials.Playlist);
             var featured = await _playlists.GetFeaturingAsync(artist);
             if (Artist?.RatingKey != seed.RatingKey) return;
-            foreach (var f in featured.Take(24)) FeaturedPlaylists.Add(f.Playlist);
+            // The Plex copy of something Meloday already shows would only repeat it, and so would a playlist named like the Essentials above.
+            foreach (var p in PlaylistCopies.Hide(featured.Select(f => f.Playlist))
+                         .Where(p => essentials is null || !Core.Playlists.Essentials.IsTitleFor(p.Title, artist.Title)).Take(24))
+                FeaturedPlaylists.Add(p);
         }
         catch (Exception ex) when (ex is PlexException or OperationCanceledException or IOException)
         {

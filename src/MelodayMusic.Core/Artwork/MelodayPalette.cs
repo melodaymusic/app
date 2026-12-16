@@ -70,8 +70,6 @@ public static class MelodayPalette
         return DominantColor.Luminance(family.Original) <= 0.3 ? family.Original : family.Darker;
     }
 
-    public static uint LighterShade(uint rgb) => NearestShade(rgb).Family.Lighter;
-
     public static uint DarkerShade(uint rgb)
     {
         var (family, colour) = NearestShade(rgb);

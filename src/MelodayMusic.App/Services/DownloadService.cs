@@ -57,8 +57,6 @@ public sealed partial class DownloadService : ObservableObject
 
     public bool IsDownloaded(string ratingKey) => _items.ContainsKey(ratingKey);
 
-    public bool IsPending(string ratingKey) => _pending.ContainsKey(ratingKey);
-
     public Uri? LocalUri(Track track)
     {
         if (!_items.TryGetValue(track.RatingKey, out var item)) return null;

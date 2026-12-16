@@ -1,3 +1,4 @@
+using System.Globalization;
 using MelodayMusic.Core.Artwork;
 using MelodayMusic.Core.Meloday;
 using MelodayMusic.Core.Models;
@@ -19,6 +20,11 @@ public static class Essentials
     public static string? ArtistOf(string? ratingKey) => IsKey(ratingKey) ? ratingKey![Prefix.Length..] : null;
 
     public static string TitleFor(string artistName) => artistName + " Essentials";
+
+    /// <summary>True when a playlist is named like this artist's Essentials, whatever its capitals or accents ("Beyonce Essentials").</summary>
+    public static bool IsTitleFor(string? playlistTitle, string artistName) =>
+        string.Compare(playlistTitle?.Trim(), TitleFor(artistName.Trim()), CultureInfo.InvariantCulture,
+            CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) == 0;
 
     public static IReadOnlyList<Track> Pick(IEnumerable<Track> byPopularity, int size = Size)
     {

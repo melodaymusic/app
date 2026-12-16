@@ -28,14 +28,12 @@ public sealed class TasteExclusions
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(45);
 
     private readonly string? _path;
-    private readonly Func<DateTimeOffset> _clock;
     private readonly object _gate = new();
     private State _state = new();
 
-    public TasteExclusions(string? path = null, Func<DateTimeOffset>? clock = null)
+    public TasteExclusions(string? path = null)
     {
         _path = path;
-        _clock = clock ?? (() => DateTimeOffset.UtcNow);
         if (path is null || !File.Exists(path)) return;
         try
         {

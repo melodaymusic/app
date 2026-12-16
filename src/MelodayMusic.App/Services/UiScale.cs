@@ -31,9 +31,6 @@ public static class UiScale
     public static double BillboardWidth => Board * 2 + BoardGap;
     public static double BillboardHeight => Math.Round(BillboardWidth * 9 / 16);
     public static double ColourPanel => Size(96, 88);
-    public static double TileLarge => Size(224, 160);
-    public static double TileMedium => Size(184, 140);
-    public static double TileSmall => Size(160, 128);
     public static double RowTile => Size(200, 150);
     public static double RowGap => Size(20, 16);
     public static double RowCardPadding => RowGap / 2;

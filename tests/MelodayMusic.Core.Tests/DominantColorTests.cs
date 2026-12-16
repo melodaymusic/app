@@ -24,7 +24,7 @@ public class DominantColorTests
     {
         var c = DominantColor.Find(Image((0xFFFFFF, 800), (0x050505, 600), (0x2E5BD6, 120)));
         Assert.NotNull(c);
-        var (h, s, v) = DominantColor.ToHsv(((c!.Value >> 16) & 0xFF) / 255.0, ((c.Value >> 8) & 0xFF) / 255.0, (c.Value & 0xFF) / 255.0);
+        var (h, s, _) = DominantColor.ToHsv(((c!.Value >> 16) & 0xFF) / 255.0, ((c.Value >> 8) & 0xFF) / 255.0, (c.Value & 0xFF) / 255.0);
         Assert.True(s > 0.5 && h > 0.55 && h < 0.7, $"expected blue, got {c:X6}");
     }
 

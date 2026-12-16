@@ -202,8 +202,6 @@ public sealed partial class PlayerViewModel : ObservableObject
     [RelayCommand] private void ToggleMute() => _player.IsMuted = !_player.IsMuted;
     [RelayCommand] private void VolumeUp() => _player.Volume = Math.Min(100, _player.Volume + 5);
     [RelayCommand] private void VolumeDown() => _player.Volume = Math.Max(0, _player.Volume - 5);
-    [RelayCommand] private void SeekForward() => _player.Seek(_player.Position + TimeSpan.FromSeconds(10));
-    [RelayCommand] private void SeekBackward() => _player.Seek(_player.Position - TimeSpan.FromSeconds(10));
     [RelayCommand] private Task JumpToAsync(QueueItemViewModel? item) => item is null ? Task.CompletedTask : _player.JumpToAsync(item.Entry.Id);
     [RelayCommand] private void Remove(QueueItemViewModel? item) { if (item is not null) _player.RemoveFromQueue(item.Entry.Id); }
     [RelayCommand] private void ClearUpNext() => _player.ClearUpNext();
@@ -223,12 +221,6 @@ public sealed partial class PlayerViewModel : ObservableObject
 
     [RelayCommand]
     private Task SonicRadioAsync() => Track is { } t ? _actions.PlaySonicRadioAsync(t) : Task.CompletedTask;
-
-    public async Task RateCurrentAsync(double stars)
-    {
-        if (Track is not { } t) return;
-        await _actions.RateAsync(t, stars < 0 ? -1 : stars * 2);
-    }
 
     private void RebuildQueue()
     {

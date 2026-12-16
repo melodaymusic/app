@@ -3,13 +3,12 @@ using MelodayMusic.Core.Covers;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Svg;
 using Windows.Foundation;
-using Windows.UI;
 
 namespace MelodayMusic.Services;
 
 internal static class CoverSymbol
 {
-    internal const float Width = 120, Left = 70, Top = 70, BadgeSize = 76, BadgeGap = 18;
+    internal const float Width = 120, Left = 70, Top = 70;
     internal const float Height = Width * 226f / 512;
 
     internal static uint Dominant(CanvasBitmap canvas)
@@ -31,23 +30,11 @@ internal static class CoverSymbol
         return count == 0 ? 0 : (uint)((r / count) << 16 | (g / count) << 8 | (b / count));
     }
 
-    internal static Task DrawAsync(CanvasRenderTarget target, uint? ink = null, string? badge = null)
+    internal static void Draw(CanvasRenderTarget target, uint? ink = null)
     {
         var colour = ink ?? CoverInk.Symbol(Under(target, Height));
         using var symbol = CanvasSvgDocument.LoadFromXml(target.Device, MelodaySymbol.Xml(colour));
         using var ds = target.CreateDrawingSession();
         ds.DrawSvg(symbol, new Size(Width, Height), Left, Top);
-        if (string.IsNullOrEmpty(badge)) return Task.CompletedTask;
-        using var format = new Microsoft.Graphics.Canvas.Text.CanvasTextFormat
-        {
-            FontFamily = MelodayCover.Font, FontSize = BadgeSize, FontWeight = Microsoft.UI.Text.FontWeights.Black,
-            WordWrapping = Microsoft.Graphics.Canvas.Text.CanvasWordWrapping.NoWrap,
-        };
-        using var layout = new Microsoft.Graphics.Canvas.Text.CanvasTextLayout(ds, badge, format, 1000, 200);
-        var bounds = layout.DrawBounds;
-        var x = Left + Width + BadgeGap - (float)bounds.X;
-        var y = Top + Height / 2 -(float)(bounds.Y + bounds.Height / 2);
-        ds.DrawTextLayout(layout, x, y, Color.FromArgb(255, (byte)(colour >> 16), (byte)(colour >> 8), (byte)colour));
-        return Task.CompletedTask;
     }
 }

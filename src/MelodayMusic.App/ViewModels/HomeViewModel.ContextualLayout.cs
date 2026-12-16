@@ -14,6 +14,4 @@ public sealed partial class HomeViewModel
         ("context.new", "New in Your Rotation"),
         ("context.decade", "Your Decade"),
     ];
-
-    public void ApplyContextualRows() => ApplyLayout();
 }

@@ -107,7 +107,7 @@
                             <controls:LucideIcon Icon="ChartColumn" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="Show trends" Style="{StaticResource MelodayBodyText}" />
-                                <TextBlock Text="Your top artists, albums and songs, when you listen and the stickers you've earned, in the sidebar." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                                <TextBlock Text="Your top artists, albums and songs, when you listen and a replay of every month, in the sidebar." Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.ShowTrends, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0"
                                           AutomationProperties.Name="Show trends" AutomationProperties.AutomationId="ShowTrendsToggle" />

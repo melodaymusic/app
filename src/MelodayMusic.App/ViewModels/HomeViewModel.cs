@@ -213,7 +213,7 @@ public sealed partial class HomeViewModel : ViewModelBase
             if (!extras.IsCompleted && await Task.WhenAny(extras, Task.Delay(250)) != extras)
                 _ = extras.ContinueWith(_ => _dispatcher.TryEnqueue(async () => await LoadCoreAsync(quiet: true)), TaskScheduler.Default);
 
-            var jump = await BuildJumpBackInAsync(recentlyPlayed.Result.Items, playlists.Result.Items, recentlyAdded.Result.Items);
+            var jump = await BuildJumpBackInAsync(recentlyPlayed.Result.Items, PlaylistCopies.Hide(playlists.Result.Items), recentlyAdded.Result.Items);
             var featured = jump.FirstOrDefault();
             var rows = new List<MediaRow>();
             void Add(string title, IEnumerable<object> items, ICommand? seeAll = null, string? subtitle = null,

@@ -78,7 +78,7 @@ public sealed class PlaylistArtistIndex
             .ToList();
     }
 
-    public async Task<IReadOnlyDictionary<string, double>> CoPlayAsync(string artistRatingKey, CancellationToken ct = default)
+    public async Task<IReadOnlyDictionary<string, double>> CoPlayAsync(string artistRatingKey)
     {
         await LoadAsync().ConfigureAwait(false);
         _ = EnsureFreshAsync();

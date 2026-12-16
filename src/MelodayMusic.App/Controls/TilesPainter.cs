@@ -145,8 +145,6 @@ internal sealed class TilesPainter : IVisualPainter
         return (int)((uint)hash % Looks.Length);
     }
 
-    internal static int LookCount => Looks.Length;
-
     private void Choose(int index)
     {
         if (_tiles.Count > 0 && ReferenceEquals(Looks[index], _look)) index = (index + 1) % Looks.Length;

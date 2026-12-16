@@ -76,8 +76,8 @@ and go easy on me, I'm still learning.
   with filter sweeps or echo-outs for pairs that can't be matched.
 - Synced lyrics from LRCLIB or Plex, and Lyric Studio for timing or adjusting lyrics yourself.
 - Visualizers in Now Playing, including lyric videos and projectM with five MilkDrop presets.
-- Trends: your listening by artist, album, song, time of day and day of the week, with a
-  listening calendar and an album of 36 stickers to collect.
+- Trends: your listening by artist, album, song, genre, decade, time of day and day of the week,
+  with a listening calendar, a Monthly Replay of every month you've listened, and share cards to save or copy.
 - Optional Last.fm, ListenBrainz and MusicBrainz integration. Each needs your own key or account,
   and the app works without them.
 - Pins, a configurable Home page, folders, grid and list views, and a mini player.
@@ -145,7 +145,7 @@ To build the per-user installer, written to `artifacts/final/`:
 | `src/MelodayMusic.Core` | Plex client, caching, audio analysis, radio, playlists and settings. No UI code. |
 | `src/MelodayMusic.App` | The WinUI 3 app: views, view models, controls, services and assets. |
 | `tests/MelodayMusic.Core.Tests` | Unit tests for the core library. |
-| `tools/engine` | `download.ps1`, which downloads the audio model. |
+| `tools/engine` | `download.ps1`, which downloads the audio model, and `vocabulary`, which rebuilds the words search understands. |
 | `tools/projectm` | Builds the projectM visualizer library. See its README. |
 | `installer` | Inno Setup script and the release build script. |
 

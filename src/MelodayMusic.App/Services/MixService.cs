@@ -187,7 +187,7 @@ public sealed class MixService
             if (_intelligence.IsAvailable)
             {
                 foreach (var seed in recentAllowed.Where(t => _intelligence.IsMeloday || t.HasSonicAnalysis).Take(2))
-                    if (await SonicRecipeAsync(client, seed, disliked).ConfigureAwait(false) is { } sonic)
+                    if (await SonicRecipeAsync(seed, disliked).ConfigureAwait(false) is { } sonic)
                         nicheRecipes.Insert(0, sonic);
             }
 
@@ -291,7 +291,7 @@ public sealed class MixService
         return picked;
     }
 
-    private async Task<NicheMixRecipe?> SonicRecipeAsync(PlexServerClient client, Track seed, DislikedSet disliked)
+    private async Task<NicheMixRecipe?> SonicRecipeAsync(Track seed, DislikedSet disliked)
     {
         try
         {

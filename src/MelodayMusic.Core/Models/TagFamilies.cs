@@ -124,8 +124,6 @@ public static class TagFamilies
 
     public static bool CanMove(TagKind kind) => Group(kind) is not null;
 
-    // ---- The listener's own moves ----
-
     private static IReadOnlyDictionary<string, string> _overrides = new Dictionary<string, string>();
 
     /// <summary>Raised when the listener's moves change, so grouped views can regroup.</summary>
@@ -148,8 +146,6 @@ public static class TagFamilies
         TagKind.Mood => "mood",
         _ => null,
     };
-
-    // ---- Matching ----
 
     private sealed record Keyword(List<string> Phrase, int Size, bool Wildcard);
     private sealed record Rule(string Name, int Context, Keyword[] Keywords);

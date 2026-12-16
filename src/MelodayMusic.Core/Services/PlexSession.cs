@@ -36,14 +36,13 @@ public sealed class PlexSession
     private readonly ICredentialStore _credentials;
     private readonly SettingsStore _settings;
     private readonly ResponseCache _cache;
-    private readonly ILoggerFactory _loggers;
     private readonly ILogger _log;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     private StoredCredentials? _stored;
 
     public PlexSession(PlexTvClient plexTv, PlexHttp http, ConnectionSelector selector, ICredentialStore credentials,
-        SettingsStore settings, ResponseCache cache, ILoggerFactory loggers)
+        SettingsStore settings, ResponseCache cache, ILogger<PlexSession> log)
     {
         _plexTv = plexTv;
         _http = http;
@@ -51,8 +50,7 @@ public sealed class PlexSession
         _credentials = credentials;
         _settings = settings;
         _cache = cache;
-        _loggers = loggers;
-        _log = loggers.CreateLogger<PlexSession>();
+        _log = log;
     }
 
     public SessionState State { get; private set; } = SessionState.Starting;
@@ -83,8 +81,6 @@ public sealed class PlexSession
 
     /// <summary>Someone else's profile is to be used (or the signed-in account's again); the app restarts into their folder.</summary>
     public event EventHandler? ProfileChanged;
-
-    public PlexTvClient PlexTv => _plexTv;
 
     public async Task InitializeAsync(CancellationToken ct = default)
     {
@@ -414,7 +410,7 @@ public sealed class PlexSession
             return false;
         }
 
-        Client = new PlexServerClient(_http, server, connection, _cache, _loggers.CreateLogger<PlexServerClient>());
+        Client = new PlexServerClient(_http, server, connection, _cache);
         s.ServerId = server.MachineIdentifier;
         s.ServerName = server.Name;
         s.LastConnectionUri = connection.Uri.AbsoluteUri;

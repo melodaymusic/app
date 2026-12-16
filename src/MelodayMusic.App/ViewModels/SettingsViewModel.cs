@@ -572,7 +572,6 @@ public sealed partial class SettingsViewModel : ObservableObject
         : "Not connected";
     public string ServerVersion => _session.Server?.ProductVersion is { } v ? $"Plex Media Server {v}" : string.Empty;
     public string Version => $"Version {App.Version}";
-    public string DataFolder => AppPaths.Root;
 
     public void Refresh()
     {

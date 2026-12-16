@@ -171,7 +171,6 @@
     <SolidColorBrush x:Key="MelodayOnColorTertiaryBrush" Color="#A6FFFFFF" />
     <SolidColorBrush x:Key="MelodayOnColorFillBrush" Color="#29FFFFFF" />
     <SolidColorBrush x:Key="MelodayOnColorPanelBrush" Color="#14FFFFFF" />
-    <SolidColorBrush x:Key="MelodayOnColorHairlineBrush" Color="#1FFFFFFF" />
     <SolidColorBrush x:Key="MelodayOnColorEdgeBrush" Color="#14FFFFFF" />
     <SolidColorBrush x:Key="MelodayArtworkShadeBrush" Color="#80000000" />
     <SolidColorBrush x:Key="MelodayColourBoardFallbackBrush" Color="#2A2930" />
@@ -557,6 +556,49 @@
     </Style>
 
     <!-- The day chips in the Pulse dialogs: round, with a neutral fill when chosen. -->
+    <!-- A colour to pick: the fill is Background, the dot in it is Foreground, and the picked one gets a ring. -->
+    <Style x:Key="MelodaySwatchStyle" TargetType="RadioButton">
+        <Setter Property="Width" Value="{StaticResource MelodayButtonS}" />
+        <Setter Property="Height" Value="{StaticResource MelodayButtonS}" />
+        <Setter Property="MinWidth" Value="0" />
+        <Setter Property="MinHeight" Value="0" />
+        <Setter Property="UseSystemFocusVisuals" Value="True" />
+        <Setter Property="CornerRadius" Value="999" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Grid Background="Transparent" CornerRadius="{TemplateBinding CornerRadius}">
+                        <Ellipse x:Name="Ring" Stroke="{ThemeResource MelodayTextPrimaryBrush}" StrokeThickness="2" Opacity="0" />
+                        <Ellipse Margin="5" Fill="{TemplateBinding Background}" Stroke="{ThemeResource MelodayHairlineBrush}" StrokeThickness="1" />
+                        <Ellipse Width="10" Height="10" Fill="{TemplateBinding Foreground}" />
+                        <Ellipse x:Name="Overlay" Margin="5" Fill="{ThemeResource MelodayHoverOverlayBrush}" Opacity="0" />
+                        <VisualStateManager.VisualStateGroups>
+                            <VisualStateGroup x:Name="CommonStates">
+                                <VisualState x:Name="Normal" />
+                                <VisualState x:Name="PointerOver">
+                                    <VisualState.Setters>
+                                        <Setter Target="Overlay.Opacity" Value="1" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Pressed" />
+                                <VisualState x:Name="Disabled" />
+                            </VisualStateGroup>
+                            <VisualStateGroup x:Name="CheckStates">
+                                <VisualState x:Name="Unchecked" />
+                                <VisualState x:Name="Checked">
+                                    <VisualState.Setters>
+                                        <Setter Target="Ring.Opacity" Value="1" />
+                                    </VisualState.Setters>
+                                </VisualState>
+                                <VisualState x:Name="Indeterminate" />
+                            </VisualStateGroup>
+                        </VisualStateManager.VisualStateGroups>
+                    </Grid>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
     <Style x:Key="MelodayDayToggleStyle" TargetType="ToggleButton">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderBrush" Value="{ThemeResource MelodayFieldEdgeBrush}" />

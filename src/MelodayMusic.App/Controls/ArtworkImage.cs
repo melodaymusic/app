@@ -51,6 +51,7 @@ public sealed partial class ArtworkImage : UserControl
             if (_artRoot is not null)
             {
                 _rasterScale = _artRoot.RasterizationScale;
+                _artRoot.Changed -= OnRootChanged;
                 _artRoot.Changed += OnRootChanged;
             }
             UpdateOutline();
@@ -58,6 +59,8 @@ public sealed partial class ArtworkImage : UserControl
         };
         Unloaded += (_, _) =>
         {
+            // Moved within a list, it can be told it loaded before it's told it unloaded; stopping then would leave it blank.
+            if (IsLoaded) return;
             _cts?.Cancel();
             if (_artRoot is not null) _artRoot.Changed -= OnRootChanged;
             _artRoot = null;

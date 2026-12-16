@@ -24,20 +24,6 @@ public static class MelodayCurator
 
     public static string ArtistOf(Track t) => (t.ArtistTitle ?? t.TrackArtist ?? string.Empty).ToLowerInvariant();
 
-    public static List<Track> CapArtists(IEnumerable<Track> tracks, int limit = ArtistLimit, Dictionary<string, int>? counts = null)
-    {
-        counts ??= new Dictionary<string, int>(StringComparer.Ordinal);
-        var kept = new List<Track>();
-        foreach (var t in tracks)
-        {
-            var artist = ArtistOf(t);
-            if (counts.GetValueOrDefault(artist) >= limit) continue;
-            kept.Add(t);
-            counts[artist] = counts.GetValueOrDefault(artist) + 1;
-        }
-        return kept;
-    }
-
     public static List<Track> SpreadArtists(IReadOnlyList<Track> tracks, int minGap = ArtistGap)
     {
         var pool = tracks.ToList();

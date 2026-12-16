@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace MelodayMusic.Services;
 
-// Reads the release dates, genres, countries and versions behind the songs in the listening log, for the badges.
+// Reads the release years, genres and countries behind the songs in the listening log, for the genres and decades in Trends.
 // Runs in the background a batch at a time and keeps what it learns, so each song is only asked about once.
 public sealed class TrackFactsService
 {

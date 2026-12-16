@@ -28,20 +28,10 @@ public class AccentColorsTests
         Assert.Null(AccentColors.Vibrant(Image((0xFFFFFF, 500), (0x202020, 500), (0x8A8A8A, 200))));
     }
 
-    [Theory]
-    [InlineData(0x1A237Eu)]
-    [InlineData(0xFFEB3Bu)]
-    [InlineData(0x2E7D32u)]
-    public void Accents_stay_legible_on_both_themes(uint rgb)
-    {
-        Assert.True(DominantColor.Luminance(AccentColors.ForDark(rgb)) >= 0.2, "too dark on a dark background");
-        Assert.True(DominantColor.Luminance(AccentColors.ForLight(rgb)) <= 0.185, "too light on a light background");
-    }
-
     [Fact]
     public void Text_on_the_accent_contrasts_with_it()
     {
-        Assert.Equal(0x16130Fu, AccentColors.OnAccent(AccentColors.DefaultDark));
-        Assert.Equal(0xFFFFFFu, AccentColors.OnAccent(AccentColors.DefaultLight));
+        Assert.Equal(0x16130Fu, AccentColors.OnAccent(0xF4F2EE));
+        Assert.Equal(0xFFFFFFu, AccentColors.OnAccent(0x1B1A1D));
     }
 }
