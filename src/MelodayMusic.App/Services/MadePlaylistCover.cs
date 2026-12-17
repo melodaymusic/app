@@ -16,7 +16,7 @@ public sealed record CoverPhoto(string Artist, string Path);
 /// </summary>
 public static class MadePlaylistCover
 {
-    private const int Version = 16;
+    internal const int Version = 16;
     private static string Folder => Path.Combine(AppPaths.Root, "made");
 
     public static async Task<string?> RenderAsync(PlaylistRecipe recipe, CoverPhoto? photo, ILogger log)
@@ -96,7 +96,12 @@ public static class MadePlaylistCover
         var side = Math.Min(bounds.Width, bounds.Height);
         var from = new Windows.Foundation.Rect((bounds.Width - side) / 2, (bounds.Height - side) / 2, side, side);
         ds.DrawImage(picture, new Windows.Foundation.Rect(0, 0, size, size), from);
-        if (!fade) return;
+        if (fade) FadeBottom(ds, size);
+    }
+
+    /// <summary>The darkening toward the bottom of a picture cover that keeps the name readable.</summary>
+    internal static void FadeBottom(CanvasDrawingSession ds, float size)
+    {
         var stops = new[]
         {
             new CanvasGradientStop { Position = 0f, Color = Color.FromArgb(0, 0, 0, 0) },

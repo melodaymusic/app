@@ -16,7 +16,7 @@ namespace MelodayMusic.Services;
 /// </summary>
 public static class ReplayCover
 {
-    private const int Version = 2;
+    internal const int Version = 2;
     private const float Size = 1000;
     private static string Folder => Path.Combine(AppPaths.Root, "made", "replay");
 

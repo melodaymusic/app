@@ -15,6 +15,19 @@ if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
 if (-not (Test-Path (Join-Path $publish "MelodayMusic.pri"))) { throw "MelodayMusic.pri missing from publish output" }
 if (-not (Test-Path (Join-Path $publish "MelodayMusic.exe"))) { throw "MelodayMusic.exe missing from publish output" }
 
+# The sound analysis engine (onnxruntime) needs the Visual C++ runtime, which a fresh Windows install doesn't have.
+# Microsoft allows these files to ship next to the app, so the newest ones from the build machine's Visual Studio go in.
+$vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+if (-not (Test-Path $vswhere)) { throw "vswhere.exe not found, so the Visual C++ runtime can't be bundled" }
+$vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+$crt = Get-ChildItem (Join-Path $vs "VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT") -Directory -ErrorAction SilentlyContinue |
+    Sort-Object { [version]($_.Parent.Parent.Name -replace '[^\d.]', '') } -Descending | Select-Object -First 1
+if (-not $crt) { throw "The Visual C++ runtime wasn't found in Visual Studio's redistributables" }
+foreach ($file in "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcruntime140_1.dll") {
+    Copy-Item -LiteralPath (Join-Path $crt.FullName $file) -Destination $publish -Force
+}
+Write-Host "Bundled the Visual C++ runtime from $($crt.Parent.Parent.Name)"
+
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",

@@ -12,11 +12,13 @@ namespace MelodayMusic.Services;
 
 public static class PlaylistCover
 {
+    internal const int Version = 24;
+
     public static async Task<string?> RenderAsync(string identity, string title, ILogger log)
     {
         var folder = Path.Combine(AppPaths.ArtworkCache, "playlists");
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity + "|" + title)));
-        var path = Path.Combine(folder, "v24-" + hash + ".png");
+        var path = Path.Combine(folder, $"v{Version}-{hash}.png");
         if (File.Exists(path)) return path;
         try
         {

@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+New
+- Design your own playlist covers. Choose Design Cover from a playlist's or collection's menu and pick a colour, a gradient, one of your photos, an artist's photo or backdrop, or a grid of album covers or artist photos for the background. The name and label sit where they do on Meloday's own covers, edge bars included, so you can match them or go your own way with five typefaces, any size and three positions. Then add graphics from 88 music, mood, weather and everyday icons that you can drag, resize, turn, fill and colour. Every colour comes from the Meloday palette. The cover goes to Plex, so every Plex app shows it, and Meloday remembers the design so you can change it later.
+
+Changed
+- The Sounds Like heading in Search shows what you typed, like Sounds Like “cool winter”, instead of how Meloday split it up. A playlist you make from it gets the same name.
+- Search knows that "cool winter", "cool weather", "chilly" and "icy" mean Winter, so stylish-cool songs don't get mixed in.
+- Meloday stays tidy while it's open, not just when it starts. Every few hours it removes covers drawn by older versions, trims the artwork and cover caches to their limits, and keeps the Last.fm chart reader's web cache small. On a library that's been around a while, that frees a few hundred MB. Your song analysis, taste and history are never touched.
+- Settings > Storage shows everything the cache holds, including your song analysis, and Clear Cache clears drawn covers too.
+
+Fixed
+- Song analysis now works on PCs that don't already have Microsoft's Visual C++ runtime. Meloday brings its own copy, so a fresh Windows install no longer gets stuck retrying.
+
 ## 0.100.0
 
 New

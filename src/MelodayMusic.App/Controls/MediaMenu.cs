@@ -168,6 +168,7 @@ public static class MediaMenu
             case MusicCollection collection:
                 menu.Items.Add(new MenuFlyoutSeparator());
                 AddEditItems(collection);
+                Add("Design Cover\u2026", "Palette", () => _ = Views.CoverDesigner.ShowAsync(collection));
                 break;
             case Station { StationKind: StationKind.Meloday }:
             {
@@ -200,6 +201,7 @@ public static class MediaMenu
                 menu.Items.Add(new MenuFlyoutSeparator());
                 Add("Share Playlist\u2026", "Share", () => _ = Views.PlaylistShareDialogs.ShareAsync(p));
                 AddEditItems(p);
+                if (Views.CoverDesigner.Applies(p)) Add("Design Cover\u2026", "Palette", () => _ = Views.CoverDesigner.ShowAsync(p));
                 Danger(Add("Delete Playlist\u2026", "Trash2", () => _ = Views.PlaylistDialogs.DeleteAsync(p)));
                 break;
         }

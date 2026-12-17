@@ -9,7 +9,7 @@ and a phrase's text vector live in one space: the closer they point, the better 
 the audio half. This feature adds the text half, mostly ahead of time:
 
 1. **Vocabulary (offline).** `tools/engine/vocabulary/vocabulary.json` is a curated list of 187 words in nine groups (mood, energy,
-   genre, style, era, instruments, vocals, texture, moments) with about 1,370 aliases, the everyday words and phrases search maps
+   genre, style, era, instruments, vocals, texture, moments) with about 1,380 aliases, the everyday words and phrases search maps
    onto them (`chill`, `bangers`, `3am`, `no vocals`, `k-pop`…). Mood words use Plex's (AllMusic) mood names so they can stand in
    for missing Plex moods; energy words carry a mix energy band (Low, Medium, High). Era is marked `"describe": false`: search
    uses it, but the Sound Fingerprint never labels a song with a decade.
@@ -50,7 +50,7 @@ recent library, and most voice qualities (auto-tune, raspy, deep) didn't hold up
 apostrophes, hyphens and filler such as "music" or "for the", and forgiving word forms ("chilling", "rainy days"). "Not", "no",
 "without" and the like flip the next word ("chill, not sad"). Every analysed song is scored by each word's calibrated z-score (how
 far above the library's usual for that word, in its own spread), averaged so a broad word can't drown out a specific one, with a
-flipped word pulling away. The Search page shows the best twelve as **Sounds Like Rainy Day · Jazz**.
+flipped word pulling away. The Search page shows the best twelve under what was typed: **Sounds Like “rainy day jazz”**.
 
 ### Words outside the vocabulary
 
@@ -62,6 +62,10 @@ on the library being searched. It agrees with the full model to a cosine of 0.99
 about 95% of a phrase's top 50 songs, and reads a phrase in about 30 ms. ME stays out (leaving the search to Plex) when a word is
 spelled out in more than three word pieces or has no vowel ("xqzt"), when more than six words are unknown, and when the search
 names an artist, album, song or playlist Plex found.
+
+Each run is read apart from the known words beside it. Reading them together ("cool winter" as one caption) was tried on 40,560
+songs with about 1,000 searches whose meaning is known, and fit worse in all 14 kinds of pairing: the commoner word drowns out the
+other ("sad jazz" reads as jazz). A pair whose meaning changes together is an alias instead (`cool winter` → Winter).
 
 ## Where it shows
 

@@ -668,8 +668,10 @@ public sealed partial class SettingsViewModel : ObservableObject
 
     private async Task UpdateCacheSizeAsync()
     {
-        var bytes = await Task.Run(_artwork.SizeBytes);
-        CacheSizeText = Helpers.Format.Bytes(bytes);
+        var (rebuildable, analysis) = await Task.Run(() => (StorageUpkeep.RebuildableBytes(), StorageUpkeep.AnalysisBytes()));
+        CacheSizeText = analysis == 0
+            ? $"{Helpers.Format.Bytes(rebuildable)} of artwork and covers"
+            : $"{Helpers.Format.Bytes(rebuildable)} of artwork and covers · {Helpers.Format.Bytes(analysis)} of song analysis, which stays";
         OnPropertyChanged(nameof(DownloadsText));
     }
 
@@ -929,9 +931,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         {
             _artwork.Clear();
             _responses.Clear();
+            StorageUpkeep.ClearCovers();
         });
         await UpdateCacheSizeAsync();
-        _notifications.ShowSuccess("Cache cleared", "Artwork will be downloaded again as you browse.");
+        _notifications.ShowSuccess("Cache cleared", "Artwork and covers come back as you browse. Your song analysis is still here.");
     }
 
     [RelayCommand]

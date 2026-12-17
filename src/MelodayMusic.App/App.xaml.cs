@@ -282,6 +282,7 @@ public partial class App : Application
         services.AddSingleton<LogoImport>();
         services.AddSingleton<TagCovers>();
         services.AddSingleton<StaticCovers>();
+        services.AddSingleton<StorageUpkeep>();
         services.AddSingleton<VisualizerService>();
         services.AddSingleton<StageService>();
         services.AddSingleton(_ => new Core.Home.ListeningClock(System.IO.Path.Combine(AppPaths.Root, "listening.json")));

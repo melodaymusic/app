@@ -22,8 +22,7 @@ public sealed partial class ShellViewModel : ObservableObject
 {
     private readonly PlexSession _session;
     private readonly PlayerService _player;
-    private readonly SettingsStore _settings;
-    private readonly ArtworkCache _artworkCache;
+    private readonly StorageUpkeep _storage;
     private readonly ILogger _log;
     private readonly DispatcherQueue _dispatcher;
     private DateTime _lastNetworkReconnect = DateTime.MinValue;
@@ -34,12 +33,11 @@ public sealed partial class ShellViewModel : ObservableObject
     private readonly DispatcherQueueTimer _recoveryTimer;
     private int _recoveryAttempt;
 
-    public ShellViewModel(PlexSession session, PlayerService player, SettingsStore settings, ArtworkCache artworkCache, ILogger<ShellViewModel> log)
+    public ShellViewModel(PlexSession session, PlayerService player, StorageUpkeep storage, ILogger<ShellViewModel> log)
     {
         _session = session;
         _player = player;
-        _settings = settings;
-        _artworkCache = artworkCache;
+        _storage = storage;
         _log = log;
         _dispatcher = DispatcherQueue.GetForCurrentThread();
         _recoveryTimer = _dispatcher.CreateTimer();
@@ -72,7 +70,7 @@ public sealed partial class ShellViewModel : ObservableObject
 
     public async Task StartAsync()
     {
-        _ = Task.Run(() => _artworkCache.Trim(_settings.Current.ArtworkCacheLimitMb * 1024L * 1024L));
+        _storage.Start();
         try
         {
             await Task.Run(() => _session.InitializeAsync());

@@ -87,12 +87,12 @@ public sealed partial class SearchViewModel : ViewModelBase
             var (sound, heard) = await heardTask;
             // A search ME read partly with its text side is often a name ("Radiohead"); when the library has it, it's Plex's to answer.
             if (sound is { HasPhrase: true } && NamesSomething(query, results)) (sound, heard) = (null, []);
-            var phrase = sound?.Phrase ?? string.Empty;
             if (ct.IsCancellationRequested || version != _searchVersion) return;
             Clear();
             if (heard.Count > 0 && sound is not null)
             {
                 _sound = sound;
+                SoundsLikeTitle = sound.Title;
                 foreach (var term in _engine.Vocabulary?.Related(sound, RelatedCount) ?? []) RelatedSounds.Add(new RelatedSound(term.Label));
             }
             foreach (var a in results.Artists) Artists.Add(a);
@@ -102,7 +102,6 @@ public sealed partial class SearchViewModel : ViewModelBase
             foreach (var c in results.Collections) Collections.Add(c);
             foreach (var t in results.Tags) Tags.Add(t);
             foreach (var t in heard) SoundsLike.Add(t);
-            SoundsLikeTitle = heard.Count > 0 ? $"Sounds Like {phrase}" : string.Empty;
             TopResult = PickTopResult(query, results);
             HasResults = !results.IsEmpty || heard.Count > 0;
             IsEmpty = !HasResults;

@@ -128,7 +128,7 @@
                             </Grid.ColumnDefinitions>
                             <controls:LucideIcon Icon="ImageOff" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                <TextBlock Text="Artwork cache" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="Cache" Style="{StaticResource MelodayBodyText}" />
                                 <TextBlock Text="{x:Bind ViewModel.CacheSizeText, Mode=OneWay}" Style="{StaticResource MelodaySecondaryText}" />
                             </StackPanel>
                             <Button Grid.Column="2" Style="{StaticResource MelodaySecondaryButtonStyle}" Content="Clear Cache" Command="{x:Bind ViewModel.ClearCacheCommand}" VerticalAlignment="Center" />

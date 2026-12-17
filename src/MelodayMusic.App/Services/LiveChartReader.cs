@@ -28,7 +28,9 @@ public static class LiveChartReader
                 Panel? host = null;
                 try
                 {
-                    var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, Path.Combine(AppPaths.Shared, "lastfm-browser"), null);
+                    var environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, Path.Combine(AppPaths.Shared, "lastfm-browser"),
+                        // Chart pages are read a few times a day; left alone, the browser keeps hundreds of MB of web cache for them.
+                        new CoreWebView2EnvironmentOptions { AdditionalBrowserArguments = "--disk-cache-size=33554432" });
                     host = App.MainWindow.Content as Panel ?? throw new LastFmException("The chart browser is not ready.");
                     browser = new WebView2 { Width = 1, Height = 1, Opacity = 0, IsHitTestVisible = false, IsTabStop = false };
                     host.Children.Insert(0, browser);

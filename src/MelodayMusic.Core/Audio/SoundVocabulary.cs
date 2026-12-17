@@ -48,6 +48,7 @@ public sealed record SoundQuery(string Text, IReadOnlyList<QueryWord> Words, IRe
     public bool IsEmpty => Words.Count == 0;
     public bool HasPhrase => Words.Any(w => w.IsPhrase);
     public string Phrase => string.Join(" · ", Words.OrderBy(w => w.Avoided).Select(w => w.Label));
+    public string Title => $"Sounds Like “{Text.Trim(' ', '"', '“', '”')}”";
 }
 
 public sealed class SoundCalibration
@@ -64,7 +65,7 @@ public sealed class SoundCalibration
 
 public sealed class SoundVocabulary
 {
-    public const string AssetHash = "08D76AC89C8ADA83626B7EA4D5A6E469D1EE0E3965A9B5CA4C2D142BBC736D37";
+    public const string AssetHash = "B2758DF5451406E660C8713D2AC4689CE59871B80DD9FADE616A9EB6E944287D";
     public const int Dimensions = 512;
     private static readonly HashSet<string> Filler = new(StringComparer.Ordinal)
     {

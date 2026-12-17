@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "revision": "clap-music-text-069e323e-549fca6a",
+  "revision": "clap-music-text-069e323e-2511a6fd",
   "dimensions": 512,
   "scale": 30,
   "vectorEncoding": "base64 float32 little-endian, L2-normalised",
   "textModelSha256": "069e323e309284ae9aca6587b884afcd38f943fa1cba260823f4673b18f09a26",
   "tokenizerSha256": "2bb1a22cfbe25b8e5a232b7fc4d7fc5073923b45724a5f813b00811bb6620f66",
   "checkpointSha256": "fae3e9c087f2909c28a09dc31c8dfcdacbc42ba44c70e972b58c1bd1caf6dedd",
-  "vocabularySha256": "549fca6a0f0d6f782d938abc60ccb9f38557b821ec6ac02e789df6ae4e568f91",
+  "vocabularySha256": "2511a6fd6167b4679f4e9f87c22ce5234d83cff1fbbe25c9229bc70564c93f78",
   "categories": [
     {
       "id": "mood",
@@ -3092,7 +3092,9 @@
             "falling leaves",
             "fall vibes",
             "autumnal",
-            "pumpkin spice"
+            "pumpkin spice",
+            "cool autumn",
+            "cool fall"
           ],
           "prompts": [
             "music for a rainy day",
@@ -3285,7 +3287,12 @@
             "frost",
             "freezing",
             "fireplace",
-            "fireside"
+            "fireside",
+            "chilly",
+            "icy",
+            "cool winter",
+            "cool weather",
+            "crisp winter"
           ],
           "prompts": [
             "music for a cold winter evening",

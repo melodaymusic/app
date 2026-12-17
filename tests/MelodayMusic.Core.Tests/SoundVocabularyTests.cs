@@ -182,8 +182,21 @@ public class SoundVocabularyTests
         Assert.Equal("Late Night · Lo-Fi", Read("3am lofi beats"));
         Assert.Equal("80s · Synth-Pop", Read("80's synthpop"));
         Assert.Equal("Cozy · Christmas", Read("cosy xmas songs"));
+        Assert.Equal("Winter", Read("cool winter"));
+        Assert.Equal("Winter · Late Night", Read("chilly winter night"));
+        Assert.Equal("Rainy Day", Read("cool autumn"));
+        Assert.Equal("Mellow", Read("chilly vibes"));
         Assert.Equal("Pop", Read("k-pop"));
         Assert.Equal("Bass-Heavy · Not Vocal Chops", Read("bass heavy, no vocal chops"));
+    }
+
+    [Fact]
+    public void Title_shows_the_search_as_typed()
+    {
+        var vocabulary = Synthetic();
+        Assert.Equal("Sounds Like “Rainy day, not SAD”", vocabulary.Query(" Rainy day, not SAD ").Title);
+        Assert.Equal("Sounds Like “jazz”", vocabulary.Query("\"jazz\"").Title);
+        Assert.Equal("Sounds Like “jazz”", vocabulary.Query("“jazz”").Title);
     }
 
     [Fact]

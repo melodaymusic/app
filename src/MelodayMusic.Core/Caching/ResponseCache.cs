@@ -218,6 +218,14 @@ public sealed class ResponseCache
         });
     }
 
+    /// <summary>Brings the saved responses back under their limit; Meloday can stay open for days between starts.</summary>
+    public void TrimDisk()
+    {
+        if (_directory is null) return;
+        try { Trim(_directory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
     private static void Trim(string directory)
     {
         foreach (var temp in SafeFiles(directory, "*.tmp"))
