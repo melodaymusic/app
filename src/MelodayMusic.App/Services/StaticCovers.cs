@@ -16,7 +16,7 @@ namespace MelodayMusic.Services;
 
 public sealed class StaticCovers
 {
-    private const int Version = 40;
+    private const int Version = 42;
 
     private readonly ArtworkService _artwork;
     private readonly MelodayService _meloday;
@@ -95,9 +95,10 @@ public sealed class StaticCovers
                     {
                         var photo = await portrait.ConfigureAwait(false);
                         var dominant = await _artwork.GetDominantColorAsync(photo).ConfigureAwait(false);
-                        ground = dominant is { } found ? MelodayPalette.Nearest(found) : StationColours.Family(station).Original;
+                        // The photo's colour, deepened where white text wouldn't read on it, so the name and label stay white.
+                        ground = MelodayPalette.ForWhiteText(dominant ?? StationColours.Family(station).Original);
                         ds.Clear(Rgb(ground.Value));
-                        await DrawCircleAsync(device, ds, photo, 500, 500, 475).ConfigureAwait(false);
+                        await DrawCircleAsync(device, ds, photo, 500, 500, (float)PortraitRings.Photo).ConfigureAwait(false);
                         PortraitRingCover.Draw(ds, ground.Value);
                     }
                     else

@@ -53,6 +53,9 @@ internal sealed record VisualPalette(Color Main, Color Light)
         return FromHsv(((hue + degrees) % 360 + 360) % 360, max <= 0 ? 0 : Math.Min(1, d / max), max);
     }
 
+    private static uint Rgb(Color c) => (uint)(c.R << 16 | c.G << 8 | c.B);
+    private static Color Of(uint rgb, byte alpha) => Color.FromArgb(alpha, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+
     private static Color FromHsv(double hue, double saturation, double value)
     {
         var c = value * saturation;
@@ -62,10 +65,11 @@ internal sealed record VisualPalette(Color Main, Color Light)
         return Color.FromArgb(255, (byte)Math.Round((r + m) * 255), (byte)Math.Round((g + m) * 255), (byte)Math.Round((b + m) * 255));
     }
 
+    /// <summary>A blend through OKLab (<see cref="OkLab.Mix(uint, uint, double)"/>); opacity blends straight.</summary>
     public static Color Mix(Color a, Color b, double t)
     {
         t = Math.Clamp(t, 0, 1);
-        return Color.FromArgb((byte)(a.A + (b.A - a.A) * t), (byte)(a.R + (b.R - a.R) * t), (byte)(a.G + (b.G - a.G) * t), (byte)(a.B + (b.B - a.B) * t));
+        return Of(OkLab.Mix(Rgb(a), Rgb(b), t), (byte)Math.Round(a.A + (b.A - a.A) * t));
     }
 
     public static Color With(Color c, double alpha) => Color.FromArgb((byte)Math.Clamp(alpha * 255, 0, 255), c.R, c.G, c.B);

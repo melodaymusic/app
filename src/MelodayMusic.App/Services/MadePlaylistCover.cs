@@ -16,7 +16,7 @@ public sealed record CoverPhoto(string Artist, string Path);
 /// </summary>
 public static class MadePlaylistCover
 {
-    internal const int Version = 16;
+    internal const int Version = 17;
     private static string Folder => Path.Combine(AppPaths.Root, "made");
 
     public static async Task<string?> RenderAsync(PlaylistRecipe recipe, CoverPhoto? photo, ILogger log)
@@ -70,11 +70,11 @@ public static class MadePlaylistCover
         }
     }
 
-    internal const int ZodiacVersion = 1;
+    internal const int ZodiacVersion = 2;
 
     /// <summary>
-    /// The cover for a Stars or Season playlist: the sign's illustration, set a little small at the top on its own background so the
-    /// name has room underneath, with the usual edge bars and mark. Null when the art is missing, and the usual cover is drawn.
+    /// The cover for a Stars or Season playlist: the sign's illustration centred on its own background, small enough that a
+    /// two-line name fits underneath, with the usual edge bars and mark. Null when the art is missing, and the usual cover is drawn.
     /// </summary>
     public static async Task<string?> RenderZodiacAsync(PlaylistRecipe recipe, ZodiacSign sign, ILogger log)
     {
@@ -85,7 +85,7 @@ public static class MadePlaylistCover
         try
         {
             Directory.CreateDirectory(Folder);
-            const float size = 1000, art = 700;
+            const float size = 1000, art = 620;
             var device = CanvasDevice.GetSharedDevice();
             using var picture = await CanvasBitmap.LoadAsync(device, source);
             using var target = new CanvasRenderTarget(device, size, size, 96);
@@ -98,7 +98,7 @@ public static class MadePlaylistCover
             using (var ds = target.CreateDrawingSession())
             {
                 ds.Clear(Color.FromArgb(255, (byte)(ground >> 16), (byte)(ground >> 8), (byte)ground));
-                ds.DrawImage(picture, new Windows.Foundation.Rect((size - art) / 2, 24, art, art), full, 1f, CanvasImageInterpolation.HighQualityCubic);
+                ds.DrawImage(picture, new Windows.Foundation.Rect((size - art) / 2, (size - art) / 2, art, art), full, 1f, CanvasImageInterpolation.HighQualityCubic);
                 var baseline = MelodayCover.DrawLabels(ds, string.Empty, recipe.Title, size, size, log, GenreCoverArt.Ink(ground), nameLines: 2);
                 CoverEdges.Draw(ds, ground, size, baseline);
             }

@@ -105,10 +105,11 @@ public sealed partial class PulseGuidePage : Page
 
     private static SolidColorBrush Faded(SolidColorBrush brush)
     {
+        // A quarter of the colour, at the same OKLCH lightness, so faded entries keep their brightness and just go quiet.
         var c = brush.Color;
-        var grey = (byte)(0.299 * c.R + 0.587 * c.G + 0.114 * c.B);
-        byte Mix(byte v) => (byte)(grey + (v - grey) * 0.25);
-        return new SolidColorBrush(Color.FromArgb(255, Mix(c.R), Mix(c.G), Mix(c.B)));
+        var (l, chroma, h) = MelodayMusic.Core.Artwork.OkLab.ToLch((uint)(c.R << 16 | c.G << 8 | c.B));
+        var rgb = MelodayMusic.Core.Artwork.OkLab.FromLch(l, chroma * 0.25, h);
+        return new SolidColorBrush(Color.FromArgb(255, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
     }
 
     private static SolidColorBrush Palette(PulseGuideEntry entry)

@@ -13,7 +13,7 @@ namespace MelodayMusic.Services;
 public static class EssentialsCover
 {
     private const float Size = 1000, Margin = 40, Join = 500;
-    internal const int Version = 25;
+    internal const int Version = 26;
 
     public static async Task<string?> RenderAsync(string identity, string artistName, byte[]? backdrop, ILogger log)
     {

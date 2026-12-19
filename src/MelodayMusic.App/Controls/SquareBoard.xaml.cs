@@ -97,7 +97,13 @@ public sealed partial class SquareBoard : UserControl
         Root.Background = new SolidColorBrush(Rgb(family.Original));
         if (!meloday)
         {
-            if (byTag) { StationSymbol.SetGround(family.Original); PortraitRings.SetGround(family.Original); }
+            if (byTag)
+            {
+                var ground = MelodayPalette.ForWhiteText(family.Original);
+                Root.Background = new SolidColorBrush(Rgb(ground));
+                StationSymbol.SetGround(ground);
+                PortraitRings.SetGround(ground);
+            }
             else StationSymbol.SetStation(station);
         }
         if (!byTag)
@@ -119,7 +125,8 @@ public sealed partial class SquareBoard : UserControl
         }
         var colour = await App.Services.GetRequiredService<ArtworkService>().GetDominantColorAsync(photo);
         if (version != _version || colour is not { } found) return;
-        var matched = MelodayPalette.Nearest(found);
+        // The photo's colour, deepened where white text wouldn't read on it, so the name and label stay white.
+        var matched = MelodayPalette.ForWhiteText(found);
         Root.Background = new SolidColorBrush(Rgb(matched));
         PortraitRings.SetGround(matched);
         StationSymbol.SetGround(matched);

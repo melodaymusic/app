@@ -3,6 +3,7 @@ using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
 using MelodayMusic.Core.Radio;
 using MelodayMusic.Core.Services;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace MelodayMusic.Services;
@@ -109,7 +110,7 @@ public sealed class PulseScheduleService
                 PulseScheduleSourceKind.Track => await OneAsync(client.GetTrackAsync(source.Key, ct)).ConfigureAwait(false),
                 PulseScheduleSourceKind.Artist => await client.GetArtistTracksAsync(source.Key, ct).ConfigureAwait(false),
                 PulseScheduleSourceKind.Album => await client.GetAlbumTracksAsync(source.Key, ct).ConfigureAwait(false),
-                PulseScheduleSourceKind.Playlist => await PlaylistAsync(client, source.Key, ct).ConfigureAwait(false),
+                PulseScheduleSourceKind.Playlist => await PlaylistAsync(client, source, ct).ConfigureAwait(false),
                 PulseScheduleSourceKind.Genre => (await client.GetTracksAsync(section.Key, 0, 2000, "titleSort", ct,
                     new KeyValuePair<string, string?>("genre", source.Key)).ConfigureAwait(false)).Items,
                 PulseScheduleSourceKind.Style => await ArtistTagTracksAsync(client, section.Key, "style", source.Key, ct).ConfigureAwait(false),
@@ -145,8 +146,13 @@ public sealed class PulseScheduleService
 
     private static async Task<IReadOnlyList<Track>> OneAsync(Task<Track?> task) => await task.ConfigureAwait(false) is { } track ? [track] : [];
 
-    private static async Task<IReadOnlyList<Track>> PlaylistAsync(PlexServerClient client, string key, CancellationToken ct)
+    private static async Task<IReadOnlyList<Track>> PlaylistAsync(PlexServerClient client, PulseScheduleSource source, CancellationToken ct)
     {
+        // Meloday's own playlists live in the app, not on the server: they play whichever edition is current when they air.
+        var key = source.Key;
+        var own = new Playlist { RatingKey = key, Title = source.Title };
+        if (MadePlaylistService.IsMade(own)) return await App.Services.GetRequiredService<MadePlaylistService>().TracksAsync(own, ct).ConfigureAwait(false);
+        if (EssentialsService.IsEssentials(own)) return await App.Services.GetRequiredService<EssentialsService>().TracksAsync(own).ConfigureAwait(false);
         var tracks = new List<Track>();
         const int size = 300;
         for (var start = 0; start < 20_000; start += size)

@@ -134,6 +134,7 @@ public static class Accent
         target.ThemeDictionaries["Dark"] = dictionary;
     }
 
-    private static Color Lerp(Color a, Color b, double t) => Color.FromArgb(255,
-        (byte)Math.Round(a.R + (b.R - a.R) * t), (byte)Math.Round(a.G + (b.G - a.G) * t), (byte)Math.Round(a.B + (b.B - a.B) * t));
+    // Through OKLab, so a change from one artwork's accent to the next doesn't pass through grey or mud.
+    private static Color Lerp(Color a, Color b, double t) =>
+        ToColor(MelodayMusic.Core.Artwork.OkLab.Mix((uint)(a.R << 16 | a.G << 8 | a.B), (uint)(b.R << 16 | b.G << 8 | b.B), t));
 }

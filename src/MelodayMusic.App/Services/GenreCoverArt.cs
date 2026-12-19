@@ -11,7 +11,7 @@ namespace MelodayMusic.Services;
 
 public static class GenreCoverArt
 {
-    internal const int Version = 13;
+    internal const int Version = 14;
     private const float Size = 1000;
 
     public static async Task<string?> RenderAsync(GenreCover genre, ILogger log)

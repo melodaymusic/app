@@ -30,17 +30,24 @@ public sealed partial class CoverSymbolLayer : Grid
     /// <summary>Raised with the cover's accent whenever it changes, so the edge bars can follow it.</summary>
     internal event Action<uint>? AccentChanged;
 
-    /// <summary>Sets the ground the mark sits on; the mark takes the cover's accent, the edge bars' colour.</summary>
-    internal void SetGround(uint rgb) => SetColour(CoverEdge.Colour(rgb));
+    /// <summary>
+    /// Sets the ground the mark sits on. The mark takes the cover's accent, the edge bars' colour, moved only as far as it
+    /// takes to show on this ground (<see cref="CoverContrast.Mark(uint, uint)"/>); the edge bars keep the accent itself.
+    /// </summary>
+    internal void SetGround(uint rgb) => SetColour(CoverEdge.Colour(rgb), rgb);
 
-    internal void SetColour(uint ink)
+    internal void SetColour(uint accent, uint? ground = null)
     {
+        var ink = ground is { } under ? CoverContrast.Mark(accent, under) : accent;
         var brush = new SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(ink >> 16), (byte)(ink >> 8), (byte)ink));
         _symbol.Foreground = brush;
-        AccentChanged?.Invoke(ink);
+        AccentChanged?.Invoke(accent);
     }
 
     /// <summary>A station's mark and edge bars take the colour of its moving wave.</summary>
-    internal void SetStation(MelodayMusic.Core.Models.Station station) =>
-        SetColour(MelodayMusic.Core.Radio.StationWave.Highlight(StationColours.Ground(station)));
+    internal void SetStation(MelodayMusic.Core.Models.Station station)
+    {
+        var ground = StationColours.Ground(station);
+        SetColour(MelodayMusic.Core.Radio.StationWave.Highlight(ground), ground);
+    }
 }

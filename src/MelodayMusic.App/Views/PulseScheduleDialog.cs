@@ -406,7 +406,9 @@ public static class PulseScheduleDialog
                     playlists.AddRange(page.Items);
                     if (!page.HasMore || page.Items.Count == 0) break;
                 }
-                return Services.PlaylistCopies.Hide(playlists).Where(CanSchedule).Select(p => ChoiceFor(p)!).ToList();
+                // Made by Meloday playlists come first, as they appear on Home; each airing plays the current edition.
+                var made = App.Services.GetRequiredService<MadePlaylistService>().Playlists;
+                return made.Concat(Services.PlaylistCopies.Hide(playlists)).Where(CanSchedule).Select(p => ChoiceFor(p)!).ToList();
             case Kind.Collections:
                 return (await client.GetCollectionsAsync(sectionKey)).OrderBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase)
                     .Select(c => ChoiceFor(c)!).ToList();
@@ -440,6 +442,7 @@ public static class PulseScheduleDialog
         {
             Track t => $"{t.DisplayArtist}{(string.IsNullOrEmpty(t.AlbumTitle) ? string.Empty : " · " + t.AlbumTitle)}",
             Album a => a.ArtistTitle,
+            Playlist p when MadePlaylistService.IsMade(p) => "Made by Meloday",
             Playlist p => p.TrackCount is { } count ? $"{count} songs" : "Playlist",
             MusicCollection c => c.ChildCount is { } count ? $"{count} items" : "Collection",
             TagItem t => t.Count is { } count ? $"{count} {(count == 1 ? "item" : "items")}" : t.TagKind.ToString(),
@@ -477,8 +480,8 @@ public static class PulseScheduleDialog
         _ => "Tags",
     };
 
-    private static bool CanSchedule(Playlist playlist) =>
-        !MadePlaylistService.IsMade(playlist) && !EssentialsService.IsEssentials(playlist) && playlist.RatingKey != TrendingService.PlaylistKey;
+    // The Last.fm chart is scheduled as its Pulse program instead.
+    private static bool CanSchedule(Playlist playlist) => playlist.RatingKey != TrendingService.PlaylistKey;
 
     private static bool CanSchedule(TagItem tag) => tag.TagKind is TagKind.Genre or TagKind.Style or TagKind.Mood or TagKind.Decade;
 
@@ -495,7 +498,8 @@ public static class PulseScheduleDialog
         Track track => new(PulseScheduleSourceKind.Track, track.RatingKey, track.Title, track.DisplayArtist, track.DisplayThumb),
         Artist artist => new(PulseScheduleSourceKind.Artist, artist.RatingKey, artist.Title, "Artist", artist.Thumb),
         Album album => new(PulseScheduleSourceKind.Album, album.RatingKey, album.Title, album.ArtistTitle, album.Thumb),
-        Playlist playlist when CanSchedule(playlist) => new(PulseScheduleSourceKind.Playlist, playlist.RatingKey, playlist.Title, "Playlist", playlist.DisplayThumb),
+        Playlist playlist when CanSchedule(playlist) => new(PulseScheduleSourceKind.Playlist, playlist.RatingKey, playlist.Title,
+            MadePlaylistService.IsMade(playlist) ? "Made by Meloday" : "Playlist", playlist.DisplayThumb),
         MusicCollection collection => new(PulseScheduleSourceKind.Collection, collection.RatingKey, collection.Title, "Collection", collection.Thumb),
         TagItem tag when CanSchedule(tag) => new(TagSourceKind(tag.TagKind), tag.FilterValue, tag.Title, tag.TagKind.ToString(), tag.Thumb),
         _ => null,

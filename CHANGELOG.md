@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.100.3
+
+New
+- Made by Meloday playlists can be scheduled on Pulse. They're at the top of the Playlists list in Add to Pulse, and each airing plays that week's edition.
+
+Changed
+- The Meloday mark on generated covers adjusts to what's behind it. Where it would fade into the picture, it moves to a lighter or deeper shade of its own colour, just far enough to show without standing out.
+- Radio covers that are too pale for white text take a deeper shade of their colour, so the name and Radio label stay white and easy to read.
+- Radio cover photos fit the largest circle instead of filling the cover, so they're no longer cropped tight.
+- Star sign covers centre their artwork, with room for a two-line name underneath.
+- Colour blends and tints are worked out in OKLab, so gradients stay bright in the middle and tints keep their hue.
+
+Fixed
+- The Home glow and Meloday halo show their intended colours. A colour conversion error had pushed warm glows toward grey-blue.
+
 ## 0.100.2
 
 Changed

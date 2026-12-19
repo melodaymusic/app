@@ -138,11 +138,7 @@ public static class ShareCard
 
     private static Color Rgb(uint rgb, double opacity = 1) => Color.FromArgb((byte)Math.Round(opacity * 255), (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
 
-    private static uint Blend(uint a, uint b, double t)
-    {
-        uint Part(int shift) => (uint)Math.Round((a >> shift & 0xFF) * (1 - t) + (b >> shift & 0xFF) * t) << shift;
-        return Part(16) | Part(8) | Part(0);
-    }
+    private static uint Blend(uint a, uint b, double t) => MelodayMusic.Core.Artwork.OkLab.Mix(a, b, t);
 
     private sealed class Pen(CanvasDrawingSession ds, ShareStats stats, ShareColours c, bool story, float height, Dictionary<string, CanvasBitmap> art)
     {

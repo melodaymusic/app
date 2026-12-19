@@ -183,8 +183,8 @@ public sealed class CoverDesign
         return this;
     }
 
-    private static uint Mix(uint a, uint b) =>
-        (((a >> 16 & 0xFF) + (b >> 16 & 0xFF)) / 2) << 16 | (((a >> 8 & 0xFF) + (b >> 8 & 0xFF)) / 2) << 8 | ((a & 0xFF) + (b & 0xFF)) / 2;
+    // The middle of a gradient, through OKLab so two colours meet bright rather than muddy.
+    private static uint Mix(uint a, uint b) => MelodayMusic.Core.Artwork.OkLab.Mix(a, b, 0.5);
 }
 
 public static partial class CoverGraphics

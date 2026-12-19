@@ -12,7 +12,7 @@ namespace MelodayMusic.Services;
 
 public static class PlaylistCover
 {
-    internal const int Version = 24;
+    internal const int Version = 25;
 
     public static async Task<string?> RenderAsync(string identity, string title, ILogger log)
     {

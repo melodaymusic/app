@@ -30,9 +30,5 @@ public static class CoverEdge
         return result;
     }
 
-    private static uint Mix(uint a, uint b, double t)
-    {
-        uint Channel(int shift) => (uint)Math.Round(((a >> shift) & 0xFF) * (1 - t) + ((b >> shift) & 0xFF) * t);
-        return Channel(16) << 16 | Channel(8) << 8 | Channel(0);
-    }
+    private static uint Mix(uint a, uint b, double t) => OkLab.Mix(a, b, t);
 }
