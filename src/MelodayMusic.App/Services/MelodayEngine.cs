@@ -44,7 +44,9 @@ public sealed class MelodayEngine : IDisposable
         get
         {
             var scope = Scope;
-            return _profiles.Values.Count(p => p.Scope == scope);
+            var count = 0;
+            foreach (var pair in _profiles) if (pair.Value.Scope == scope) count++;
+            return count;
         }
     }
 
@@ -285,8 +287,19 @@ public sealed class MelodayEngine : IDisposable
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
-    public IReadOnlyDictionary<string, EngineProfile> Snapshot() => _profiles.Values.Where(p => p.Scope == Scope)
-        .GroupBy(p => p.Track.RatingKey).ToDictionary(g => g.Key, g => g.OrderByDescending(p => p.AnalysedAt).First());
+    public IReadOnlyDictionary<string, EngineProfile> Snapshot()
+    {
+        var scope = Scope;
+        var latest = new Dictionary<string, EngineProfile>(StringComparer.Ordinal);
+        foreach (var pair in _profiles)
+        {
+            var profile = pair.Value;
+            if (profile.Scope != scope) continue;
+            var key = profile.Track.RatingKey;
+            if (!latest.TryGetValue(key, out var previous) || profile.AnalysedAt > previous.AnalysedAt) latest[key] = profile;
+        }
+        return latest;
+    }
 
     public void Reconcile(IReadOnlySet<string> tracks, string scope)
     {

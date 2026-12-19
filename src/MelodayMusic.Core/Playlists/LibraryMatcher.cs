@@ -79,11 +79,20 @@ public sealed partial class LibraryMatcher
         if (songs.Count == 0) return null;
         // Without an artist to go by, a title several artists share says nothing.
         if (artists.Count == 0 && songs.Select(s => Fold(s.Track.ArtistTitle)).Distinct().Count() > 1) return null;
+        // Different live takes are different recordings, even when the artist and base title agree.
+        // A bare "Live" can match a sole take, but cannot choose a venue on the listener's behalf.
+        if (name.Kinds.Contains("live"))
+        {
+            var exact = songs.Where(s => s.Name.Version == name.Version).ToList();
+            if (exact.Count > 0) songs = exact;
+            else if (songs.Select(s => s.Name.Version).Distinct().Count() > 1) return null;
+        }
         return songs.MaxBy(s => Score(s, name, entry))!.Track;
     }
 
     private static bool SameRecording(Song song, Name name, PlaylistEntry entry) =>
         song.Name.Kinds.SequenceEqual(name.Kinds)
+        && (!name.Kinds.Contains("live") || song.Name.Version == name.Version || song.Name.Version == "live" || name.Version == "live")
         && (!name.Kinds.Contains("remix") || song.Name.Version == name.Version || Near(song, entry));
 
     private static bool SameArtist(Song song, HashSet<string> artists, PlaylistEntry entry) =>

@@ -26,6 +26,8 @@ public static class PlaylistShareDialogs
     private static LibraryActions Actions => App.Services.GetRequiredService<LibraryActions>();
     private static ILogger Log => App.Services.GetRequiredService<ILogger<LibraryActions>>();
 
+    private const string SpotifyTip = "From Spotify? Save the playlist as a CSV with Soundiiz or Exportify, then choose that file here.";
+
     private static string Songs(int count) => count == 1 ? "1 song" : $"{count:N0} songs";
 
     public static async Task ShareAsync(MediaItem item, string? title = null)
@@ -125,7 +127,7 @@ public static class PlaylistShareDialogs
         var pasted = new TextBox
         {
             Header = "Or paste a list of songs",
-            PlaceholderText = "Artist - Song, one per line",
+            PlaceholderText = "Artist - Song on each line, or songs copied from a playlist page",
             AcceptsReturn = true,
             TextWrapping = TextWrapping.NoWrap,
             Height = UiScale.Size(140),
@@ -133,8 +135,13 @@ public static class PlaylistShareDialogs
         ScrollViewer.SetVerticalScrollBarVisibility(pasted, ScrollBarVisibility.Auto);
         pasted.TextChanged += (_, _) => dialog.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(pasted.Text);
         var start = Page(
-            Dialogs.Text("Open a playlist someone shared, or one you exported from another app. Meloday finds the songs in your library."),
-            choose, Dialogs.Note("M3U, M3U8, XSPF, CSV or text"), pasted, problem);
+            Dialogs.Text("Open a playlist file, or paste songs copied from a playlist page on a streaming service. Meloday finds them in your library."),
+            choose, Dialogs.Note("M3U, M3U8, XSPF, CSV, text or an Apple Music export"), pasted, Dialogs.Note(SpotifyTip), problem);
+
+        // An Apple Music library export holds every playlist, so the listener picks one.
+        IReadOnlyList<SharedPlaylist> choices = [];
+        var picker = new ComboBox { Header = "Playlist", HorizontalAlignment = HorizontalAlignment.Stretch };
+        var choosing = Page(Dialogs.Text(string.Empty), picker);
 
         var name = new TextBox { Header = "Name" };
         var failed = Live(string.Empty);
@@ -153,6 +160,12 @@ public static class PlaylistShareDialogs
 
         async Task Find(SharedPlaylist shared)
         {
+            if (shared.LinksFrom is { } service)
+            {
+                Back(service == "Spotify" ? "Spotify links don't include song names. Save the playlist as a CSV with Soundiiz or Exportify, then choose that file here."
+                    : $"Links don't include song names. Open the playlist on {service}, select the songs, then copy and paste them here.");
+                return;
+            }
             if (shared.Songs.Count == 0)
             {
                 Back("There are no songs Meloday can read in that.");
@@ -193,14 +206,29 @@ public static class PlaylistShareDialogs
         {
             try
             {
-                if (new FileInfo(file).Length > LargestFile) Back("That file is too big to be a playlist.");
-                else await Find(PlaylistFile.Read(file, await File.ReadAllBytesAsync(file)));
+                if (new FileInfo(file).Length > LargestFile)
+                {
+                    Back("That file is too big to be a playlist.");
+                    return;
+                }
+                choices = PlaylistFile.ReadAll(file, await File.ReadAllBytesAsync(file));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.LogWarning("Opening a shared playlist failed: {Message}", ex.Message);
                 Back("Couldn't open that file.");
+                return;
             }
+            if (choices.Count == 1)
+            {
+                await Find(choices[0]);
+                return;
+            }
+            ((TextBlock)choosing.Children[0]).Text = $"This file has {choices.Count:N0} playlists. Pick the one to import.";
+            picker.ItemsSource = choices.Select(c => $"{c.Name ?? "Untitled"} · {Songs(c.Songs.Count)}").ToList();
+            picker.SelectedIndex = 0;
+            dialog.Content = choosing;
+            dialog.IsPrimaryButtonEnabled = true;
         }
 
         choose.Click += async (_, _) =>
@@ -212,7 +240,7 @@ public static class PlaylistShareDialogs
             if (!matched)
             {
                 e.Cancel = true;
-                await Find(PlaylistFile.Parse(pasted.Text));
+                await Find(ReferenceEquals(dialog.Content, choosing) ? choices[Math.Max(0, picker.SelectedIndex)] : PlaylistFile.Parse(pasted.Text));
                 return;
             }
             Playlist? created = null;
@@ -235,7 +263,7 @@ public static class PlaylistShareDialogs
         if (found == 0)
             return Page(Dialogs.Text(total == 1 ? "That song isn't in your library." : $"None of the {total:N0} songs are in your library."), failed);
         if (match.Missing.Count == 0)
-            return Page(name, Dialogs.Text(total == 1 ? "The song is in your library." : $"All {total:N0} songs are in your library."), failed);
+            return Page(name, Dialogs.Text(total == 1 ? "The song is in your library." : $"All {total:N0} songs are in your library."), FoundPreview(match), failed);
 
         var resources = Application.Current.Resources;
         var missing = new TextBlock
@@ -245,7 +273,7 @@ public static class PlaylistShareDialogs
             TextWrapping = TextWrapping.Wrap,
             IsTextSelectionEnabled = true,
         };
-        return Page(name, Dialogs.Text($"{found:N0} of {Songs(total)} are in your library."),
+        return Page(name, Dialogs.Text($"{found:N0} of {Songs(total)} are in your library."), FoundPreview(match),
             new StackPanel
             {
                 Spacing = UiScale.Size(8),
@@ -256,6 +284,19 @@ public static class PlaylistShareDialogs
                 },
             }, failed);
     }
+
+    private static ScrollViewer FoundPreview(PlaylistMatch match) => new()
+    {
+        MaxHeight = UiScale.Size(180),
+        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+        Content = new TextBlock
+        {
+            Text = string.Join('\n', match.Found.Select((t, i) => $"{i + 1}. {t.DisplayArtist} - {t.Title}")),
+            TextWrapping = TextWrapping.Wrap,
+            IsTextSelectionEnabled = true,
+            Style = (Style)Application.Current.Resources["MelodaySecondaryText"],
+        },
+    };
 
     private static StackPanel Page(params UIElement[] children)
     {

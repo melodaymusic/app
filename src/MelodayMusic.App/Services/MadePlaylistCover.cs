@@ -23,6 +23,9 @@ public static class MadePlaylistCover
     {
         var ground = MadePlaylists.CoverColour(recipe);
         var which = photo is null ? $"{ground:x6}" : "p" + MadePlaylists.Stable(photo.Artist + "|" + photo.Path).ToString("x8");
+        // Birthday and weather playlists keep their id when their title changes (a new birthday, the rain stopping), so the title
+        // is part of the name and gets its own cover.
+        if (BirthdayPlaylists.Is(recipe) || recipe.Shelf == PlaylistShelf.Weather) which += "-t" + MadePlaylists.Stable(recipe.Title).ToString("x8");
         var path = Path.Combine(Folder, $"cover-{recipe.Id}-{which}-v{Version}.png");
         if (File.Exists(path)) return path;
         try
@@ -62,9 +65,68 @@ public static class MadePlaylistCover
         }
         catch (Exception ex)
         {
-            log.LogWarning(ex, "The cover for {Playlist} couldn't be drawn", recipe.Title);
+            log.LogWarning(ex, "The cover for {Playlist} couldn't be drawn", BirthdayPlaylists.LogName(recipe));
             return null;
         }
+    }
+
+    internal const int ZodiacVersion = 1;
+
+    /// <summary>
+    /// The cover for a Stars or Season playlist: the sign's illustration, set a little small at the top on its own background so the
+    /// name has room underneath, with the usual edge bars and mark. Null when the art is missing, and the usual cover is drawn.
+    /// </summary>
+    public static async Task<string?> RenderZodiacAsync(PlaylistRecipe recipe, ZodiacSign sign, ILogger log)
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "Assets", "Zodiac", sign.Name.ToLowerInvariant() + ".png");
+        if (!File.Exists(source)) return null;
+        var path = Path.Combine(Folder, $"cover-{recipe.Id}-z{sign.Name.ToLowerInvariant()}-t{MadePlaylists.Stable(recipe.Title):x8}-v{Version}.{ZodiacVersion}.png");
+        if (File.Exists(path)) return path;
+        try
+        {
+            Directory.CreateDirectory(Folder);
+            const float size = 1000, art = 700;
+            var device = CanvasDevice.GetSharedDevice();
+            using var picture = await CanvasBitmap.LoadAsync(device, source);
+            using var target = new CanvasRenderTarget(device, size, size, 96);
+            var full = new Windows.Foundation.Rect(0, 0, picture.SizeInPixels.Width, picture.SizeInPixels.Height);
+            uint ground;
+            using (var ds = target.CreateDrawingSession())
+                ds.DrawImage(picture, new Windows.Foundation.Rect(0, 0, size, size), full, 1f, CanvasImageInterpolation.HighQualityCubic);
+            // The art sits on one flat colour; its corners give the colour to fill the rest of the cover with.
+            ground = GenreCoverArt.Average(target, new Windows.Foundation.Rect(8, 8, 40, 40));
+            using (var ds = target.CreateDrawingSession())
+            {
+                ds.Clear(Color.FromArgb(255, (byte)(ground >> 16), (byte)(ground >> 8), (byte)ground));
+                ds.DrawImage(picture, new Windows.Foundation.Rect((size - art) / 2, 24, art, art), full, 1f, CanvasImageInterpolation.HighQualityCubic);
+                var baseline = MelodayCover.DrawLabels(ds, string.Empty, recipe.Title, size, size, log, GenreCoverArt.Ink(ground), nameLines: 2);
+                CoverEdges.Draw(ds, ground, size, baseline);
+            }
+            CoverSymbol.Draw(target, CoverEdge.Colour(ground));
+            await target.SaveAsync(path, CanvasBitmapFileFormat.Png);
+            foreach (var old in Directory.EnumerateFiles(Folder, $"cover-{recipe.Id}-*.png"))
+            {
+                if (string.Equals(old, path, StringComparison.OrdinalIgnoreCase)) continue;
+                try { File.Delete(old); } catch (IOException) { }
+            }
+            return path;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.LogWarning(ex, "The zodiac cover for {Playlist} couldn't be drawn", BirthdayPlaylists.LogName(recipe));
+            return null;
+        }
+    }
+
+    /// <summary>Deletes the covers drawn for these playlists, such as the birthday ones once the birthday is removed.</summary>
+    public static void Forget(IEnumerable<string> ids)
+    {
+        if (!Directory.Exists(Folder)) return;
+        foreach (var id in ids)
+            foreach (var file in Directory.EnumerateFiles(Folder, $"cover-{id}-*.png"))
+            {
+                try { File.Delete(file); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
     }
 
     internal static async Task<CanvasBitmap?> LoadAsync(CanvasDevice device, string path, ILogger log)

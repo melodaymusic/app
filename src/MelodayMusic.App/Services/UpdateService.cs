@@ -53,6 +53,8 @@ public sealed partial class UpdateService : ObservableObject
         UpdateStage.Available => $"Version {Release!.Version} is out ({Helpers.Format.Bytes(Release.Size)}).",
         UpdateStage.Downloading => $"Downloading version {Release!.Version}: {Percent}%",
         UpdateStage.Ready => $"Version {Release!.Version} is ready to install.",
+        _ when App.Version.EndsWith("-local", StringComparison.Ordinal) => Release is null
+            ? $"Local build {App.Version}." : $"Local build {App.Version}. Latest published release: {Release.Version}.",
         _ => Release is null ? "Get new versions without leaving Meloday." : "You're up to date.",
     };
 

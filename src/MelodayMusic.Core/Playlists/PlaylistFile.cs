@@ -11,12 +11,13 @@ namespace MelodayMusic.Core.Playlists;
 /// <param name="EitherWay">The line didn't say which half was the artist, so the matcher may try it the other way round.</param>
 public sealed record PlaylistEntry(string Title, string? Artist, string? Album = null, TimeSpan? Length = null, string? Guid = null, bool EitherWay = false);
 
-public sealed record SharedPlaylist(string? Name, IReadOnlyList<PlaylistEntry> Songs);
+/// <param name="LinksFrom">The service whose links were pasted in place of songs. Links don't carry song names, so there's nothing to match.</param>
+public sealed record SharedPlaylist(string? Name, IReadOnlyList<PlaylistEntry> Songs, string? LinksFrom = null);
 
-/// <summary>Writes a playlist to share and reads the kinds people pass around: M3U, XSPF, spreadsheets and plain lists.</summary>
+/// <summary>Writes a playlist to share and reads the kinds people pass around: M3U, XSPF, Apple Music exports, spreadsheets, plain lists and songs copied off a streaming service's page.</summary>
 public static partial class PlaylistFile
 {
-    public static IReadOnlyList<string> Extensions { get; } = [".m3u8", ".m3u", ".xspf", ".csv", ".tsv", ".txt"];
+    public static IReadOnlyList<string> Extensions { get; } = [".m3u8", ".m3u", ".xspf", ".xml", ".csv", ".tsv", ".txt"];
 
     private const string GuidTag = "#MELODAY-SONG:";
 
@@ -31,6 +32,19 @@ public static partial class PlaylistFile
 
     [GeneratedRegex(@"\s+[-–—]\s+|\t+")]
     private static partial Regex Dash();
+
+    [GeneratedRegex(@"^(?:\d{1,2}:)?\d{1,2}:\d{2}$")]
+    private static partial Regex Clock();
+
+    // What a streaming page shows around a song: badges, play counts, when it was added.
+    [GeneratedRegex(@"^(?:e|explicit|preview|lyrics|music video|[•·])$|^\d{1,3}(?:[,.\u00a0 ]\d{3})+$|^[\d.,]+\s*[kmb]?\s+(?:plays?|streams?|views?|listens?)$|^(?:\d+|an?)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago$|^(?:today|yesterday)$|^[a-z]{3,9}\.?\s+\d{1,2},\s+\d{4}$|^\d{1,2}\s+[a-z]{3,9}\.?\s+\d{4}$|^\d{4}-\d{2}-\d{2}$|^\d{1,2}[/.]\d{1,2}[/.]\d{2,4}$", RegexOptions.IgnoreCase)]
+    private static partial Regex Filler();
+
+    [GeneratedRegex(@"\s+[•·]\s+")]
+    private static partial Regex Dot();
+
+    [GeneratedRegex(@"^(?:https?://)?(?:[a-z0-9-]+\.)*(spotify|apple|youtube|youtu|tidal|deezer|amazon|soundcloud)\.[a-z.]+/|^(spotify):", RegexOptions.IgnoreCase)]
+    private static partial Regex ServiceLink();
 
     /// <summary>
     /// An extended M3U. Real file paths would give away folders on the listener's server and mean nothing on another one,
@@ -76,29 +90,102 @@ public static partial class PlaylistFile
 
     private static string Line(string text) => text.ReplaceLineEndings(" ").Trim();
 
-    public static SharedPlaylist Read(string fileName, byte[] content)
+    public static SharedPlaylist Read(string fileName, byte[] content) => ReadAll(fileName, content)[0];
+
+    /// <summary>Every playlist in a file. Most hold one, but an Apple Music library export holds them all. Never empty.</summary>
+    public static IReadOnlyList<SharedPlaylist> ReadAll(string fileName, byte[] content)
     {
-        var playlist = Parse(Decode(content));
-        return playlist.Name is null ? playlist with { Name = Path.GetFileNameWithoutExtension(fileName) } : playlist;
+        var all = ParseAll(Decode(content));
+        return all is [{ Name: null } only] ? [only with { Name = Path.GetFileNameWithoutExtension(fileName) }] : all;
     }
 
     // Older players write .m3u files in the system's own code page instead of UTF-8.
     private static string Decode(byte[] content)
     {
+        // Apple Music's text export is UTF-16, which sometimes arrives without the mark that says so.
+        if (content.Length >= 4 && content[0] != 0 && content[1] == 0 && content[3] == 0) return Encoding.Unicode.GetString(content);
         using var reader = new StreamReader(new MemoryStream(content), new UTF8Encoding(false, throwOnInvalidBytes: true), detectEncodingFromByteOrderMarks: true);
         try { return reader.ReadToEnd(); }
         catch (DecoderFallbackException) { return Encoding.Latin1.GetString(content); }
     }
 
     /// <summary>Reads a playlist by what's in it rather than by its file type, so a pasted one works the same.</summary>
-    public static SharedPlaylist Parse(string text)
+    public static SharedPlaylist Parse(string text) => ParseAll(text)[0];
+
+    /// <summary>Every playlist in the text, which is more than one only for an Apple Music library export. Never empty.</summary>
+    public static IReadOnlyList<SharedPlaylist> ParseAll(string text)
     {
         text = text.TrimStart('﻿');
-        if (text.AsSpan().TrimStart().StartsWith("<")) return ParseXspf(text.TrimStart());
+        if (text.AsSpan().TrimStart().StartsWith("<")) return ParseXml(text.TrimStart());
         var lines = text.ReplaceLineEndings("\n").Split('\n');
-        if (lines.Any(l => l.StartsWith("#EXT", StringComparison.OrdinalIgnoreCase)) || ArePaths(lines)) return ParseM3u(lines);
-        return ParseTable(text) ?? ParseList(lines);
+        if (lines.Any(l => l.StartsWith("#EXT", StringComparison.OrdinalIgnoreCase)) || ArePaths(lines)) return [ParseM3u(lines)];
+        return [ParseTable(text) ?? ParseLinks(lines) ?? ParseCopiedPage(lines) ?? ParseList(lines)];
     }
+
+    private static readonly SharedPlaylist Nothing = new(null, []);
+
+    private static SharedPlaylist? ParseLinks(string[] lines)
+    {
+        var filled = lines.Select(l => l.Trim()).Where(l => l.Length > 0).ToList();
+        var links = filled.Select(l => ServiceLink().Match(l)).Where(m => m.Success).ToList();
+        if (links.Count == 0 || links.Count < filled.Count * 0.8) return null;
+        var service = links.GroupBy(m => (m.Groups[1].Success ? m.Groups[1].Value : m.Groups[2].Value).ToLowerInvariant()).MaxBy(g => g.Count())!.Key;
+        return new SharedPlaylist(null, [], service switch
+        {
+            "spotify" => "Spotify",
+            "apple" => "Apple Music",
+            "youtube" or "youtu" => "YouTube",
+            "tidal" => "TIDAL",
+            "deezer" => "Deezer",
+            "amazon" => "Amazon Music",
+            _ => "SoundCloud",
+        });
+    }
+
+    /// <summary>
+    /// Songs copied straight off a streaming service's playlist page. Each song spreads over a few lines, such as title,
+    /// artist and album, and ends with its length. Whatever else the page had on it is left out.
+    /// </summary>
+    private static SharedPlaylist? ParseCopiedPage(string[] lines)
+    {
+        var rows = new List<(List<string> Fields, TimeSpan? Length)>();
+        var fields = new List<string>();
+        foreach (var raw in lines)
+        {
+            var line = raw.Trim();
+            if (Clock().IsMatch(line))
+            {
+                rows.Add((fields, ReadLength(line, milliseconds: false)));
+                fields = [];
+            }
+            else if (line.Length > 0 && !Filler().IsMatch(line))
+                fields.AddRange(Dot().Split(line).Select(f => f.Trim()).Where(f => f.Length > 0));
+        }
+        if (rows.Count < 2) return null;
+
+        // Every song on a page takes the same number of lines. The first one also has the top of the page above it.
+        var sample = rows.Count > 2 ? rows.Skip(1).ToList() : rows;
+        var width = sample.GroupBy(r => r.Fields.Count).MaxBy(g => (g.Count(), -g.Key))!.Key;
+        if (width is < 2 or > 6 || sample.Count(r => r.Fields.Count == width) < sample.Count * 0.6) return null;
+
+        var songs = rows.Select((row, i) => i == 0 && row.Fields.Count > width ? row.Fields[^width..] : row.Fields.Take(width).ToList()).ToList();
+        // Some pages number their songs, either on a line of their own or in front of the title.
+        if (songs.Count(s => s.Count > 2 && IsNumber(s[0])) >= songs.Count * 0.8)
+            songs = songs.Select(s => s.Count > 2 && IsNumber(s[0]) ? s[1..] : s).ToList();
+        if (songs.Count(s => s.Count > 0 && ListMarker().IsMatch(s[0])) >= songs.Count * 0.8)
+            songs = songs.Select(s => s.Count > 0 ? [ListMarker().Replace(s[0], ""), .. s[1..]] : s).ToList();
+
+        var entries = songs.Zip(rows, (s, row) => s switch
+        {
+            [] => null,
+            [var title] => new PlaylistEntry(title, null, Length: row.Length),
+            [var title, var artist] => new PlaylistEntry(title, artist, Length: row.Length),
+            [var title, var artist, var album, ..] => new PlaylistEntry(title, artist, album, row.Length),
+        }).OfType<PlaylistEntry>().Where(e => e.Title.Length > 0).ToList();
+        return new SharedPlaylist(null, entries);
+    }
+
+    private static bool IsNumber(string text) => text.Length is > 0 and <= 5 && text.All(char.IsAsciiDigit);
 
     private static bool ArePaths(string[] lines)
     {
@@ -161,11 +248,27 @@ public static partial class PlaylistFile
     {
         line = line.Trim();
         if (line.Length == 0 || line.Contains("://")) return null;
+        if (line.Contains('\t')) return FromCells(line.Split('\t', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList());
         var halves = Dash().Split(line, 2);
         if (halves.Length == 2 && halves[0].Trim().Length > 0 && halves[1].Trim().Length > 0)
             return new(halves[1].Trim(), halves[0].Trim(), EitherWay: true);
         var by = line.LastIndexOf(" by ", StringComparison.OrdinalIgnoreCase);
         return by > 0 ? new(line[..by].Trim().Trim('"', '“', '”'), line[(by + 4)..].Trim()) : new(line, null);
+    }
+
+    // A row copied out of a music app: the length and any badges come out, and a leading number is the song's place.
+    private static PlaylistEntry? FromCells(List<string> cells)
+    {
+        var length = cells.FirstOrDefault(c => Clock().IsMatch(c)) is { } clock ? ReadLength(clock, milliseconds: false) : null;
+        cells.RemoveAll(c => Clock().IsMatch(c) || Filler().IsMatch(c));
+        if (cells.Count > 2 && IsNumber(cells[0])) cells.RemoveAt(0);
+        return cells switch
+        {
+            [] => null,
+            [var title] => new PlaylistEntry(title, null, Length: length),
+            [var artist, var title] => new PlaylistEntry(title, artist, Length: length, EitherWay: true),
+            [var title, var artist, var album, ..] => new PlaylistEntry(title, artist, album, length, EitherWay: true),
+        };
     }
 
     // A name on a line of its own, followed by a gap, is the playlist's title, as ToText writes it.
@@ -180,25 +283,88 @@ public static partial class PlaylistFile
         return new SharedPlaylist(name, lines.Select(l => FromLine(ListMarker().Replace(l, ""))).OfType<PlaylistEntry>().ToList());
     }
 
-    private static SharedPlaylist ParseXspf(string text)
+    private static IReadOnlyList<SharedPlaylist> ParseXml(string text)
     {
-        static string? Value(XElement parent, string name) =>
-            parent.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() is { Length: > 0 } value ? value : null;
         try
         {
             using var reader = XmlReader.Create(new StringReader(text), new XmlReaderSettings { DtdProcessing = DtdProcessing.Ignore, XmlResolver = null });
-            if (XDocument.Load(reader).Root is not { Name.LocalName: "playlist" } root) return new SharedPlaylist(null, []);
-            var songs = new List<PlaylistEntry>();
-            foreach (var track in root.Descendants().Where(e => e.Name.LocalName == "track"))
+            return XDocument.Load(reader).Root switch
             {
-                var entry = Value(track, "title") is { } title ? new PlaylistEntry(title, Value(track, "creator"), Value(track, "album"))
-                    : Value(track, "location") is { } path ? FromPath(path) : null;
-                if (entry is null) continue;
-                songs.Add(entry with { Length = long.TryParse(Value(track, "duration"), CultureInfo.InvariantCulture, out var ms) && ms > 0 ? TimeSpan.FromMilliseconds(ms) : null });
-            }
-            return new SharedPlaylist(Value(root, "title"), songs);
+                { Name.LocalName: "playlist" } root => [ParseXspf(root)],
+                { Name.LocalName: "plist" } root => ParseApple(root),
+                _ => [Nothing],
+            };
         }
-        catch (XmlException) { return new SharedPlaylist(null, []); }
+        catch (XmlException) { return [Nothing]; }
+    }
+
+    private static string? Value(XElement parent, string name) =>
+        parent.Elements().FirstOrDefault(e => e.Name.LocalName == name)?.Value.Trim() is { Length: > 0 } value ? value : null;
+
+    private static SharedPlaylist ParseXspf(XElement root)
+    {
+        var songs = new List<PlaylistEntry>();
+        foreach (var track in root.Descendants().Where(e => e.Name.LocalName == "track"))
+        {
+            var entry = Value(track, "title") is { } title ? new PlaylistEntry(title, Value(track, "creator"), Value(track, "album"))
+                : Value(track, "location") is { } path ? FromPath(path) : null;
+            if (entry is null) continue;
+            songs.Add(entry with { Length = long.TryParse(Value(track, "duration"), CultureInfo.InvariantCulture, out var ms) && ms > 0 ? TimeSpan.FromMilliseconds(ms) : null });
+        }
+        return new SharedPlaylist(Value(root, "title"), songs);
+    }
+
+    /// <summary>
+    /// Apple Music and iTunes export a playlist, or the whole library, as a property list: every song once, then each
+    /// playlist as a list of song ids. The library's own lists (Music, Movies, Downloaded and so on) are left out.
+    /// </summary>
+    private static IReadOnlyList<SharedPlaylist> ParseApple(XElement root)
+    {
+        if (root.Elements().FirstOrDefault() is not { Name.LocalName: "dict" } top) return [Nothing];
+        var library = Dict(top);
+        var songs = new Dictionary<string, PlaylistEntry>(StringComparer.Ordinal);
+        if (library.GetValueOrDefault("Tracks") is { Name.LocalName: "dict" } tracks)
+            foreach (var (id, track) in Dict(tracks))
+                if (track.Name.LocalName == "dict" && AppleSong(Dict(track)) is { } song) songs[id] = song;
+
+        var playlists = new List<SharedPlaylist>();
+        foreach (var list in library.GetValueOrDefault("Playlists")?.Elements().Where(e => e.Name.LocalName == "dict").Select(Dict) ?? [])
+        {
+            if (Flag(list, "Master") || Flag(list, "Folder") || list.ContainsKey("Distinguished Kind") || list.GetValueOrDefault("Visible")?.Name.LocalName == "false") continue;
+            var items = list.GetValueOrDefault("Playlist Items")?.Elements().Where(e => e.Name.LocalName == "dict").Select(Dict) ?? [];
+            var entries = items.Select(i => i.GetValueOrDefault("Track ID")?.Value.Trim() is { } id ? songs.GetValueOrDefault(id) : null).OfType<PlaylistEntry>().ToList();
+            if (entries.Count > 0) playlists.Add(new SharedPlaylist(list.GetValueOrDefault("Name")?.Value.Trim() is { Length: > 0 } name ? name : null, entries));
+        }
+        if (playlists.Count == 0 && songs.Count > 0) playlists.Add(new SharedPlaylist(null, songs.Values.ToList()));
+        return playlists.Count > 0 ? playlists : [Nothing];
+
+        static bool Flag(Dictionary<string, XElement> dict, string key) => dict.GetValueOrDefault(key)?.Name.LocalName == "true";
+    }
+
+    private static PlaylistEntry? AppleSong(Dictionary<string, XElement> song)
+    {
+        if (song.GetValueOrDefault("Name")?.Value.Trim() is not { Length: > 0 } title) return null;
+        if (new[] { "Podcast", "Movie", "TV Show", "Music Video" }.Any(k => song.GetValueOrDefault(k)?.Name.LocalName == "true")) return null;
+        string? Text(string key) => song.GetValueOrDefault(key)?.Value.Trim() is { Length: > 0 } value ? value : null;
+        var length = long.TryParse(Text("Total Time"), CultureInfo.InvariantCulture, out var ms) && ms > 0 ? TimeSpan.FromMilliseconds(ms) : (TimeSpan?)null;
+        return new PlaylistEntry(title, Text("Artist") ?? Text("Album Artist"), Text("Album"), length);
+    }
+
+    /// <summary>A property list's dictionary: each key element followed by its value.</summary>
+    private static Dictionary<string, XElement> Dict(XElement dict)
+    {
+        var map = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        string? key = null;
+        foreach (var e in dict.Elements())
+        {
+            if (e.Name.LocalName == "key") key = e.Value;
+            else if (key is not null)
+            {
+                map[key] = e;
+                key = null;
+            }
+        }
+        return map;
     }
 
     private static readonly string[] TitleColumns = ["title", "trackname", "tracktitle", "track", "songname", "songtitle", "song", "name"];

@@ -10,7 +10,7 @@ Write-Host "Building Meloday Music $Version"
 $publish = [IO.Path]::GetFullPath((Join-Path $root "artifacts\publish\x64"))
 
 if (Test-Path -LiteralPath $publish) { Remove-Item -LiteralPath $publish -Recurse -Force }
-dotnet publish (Join-Path $root "src\MelodayMusic.App") -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:Version=$Version -o $publish
+dotnet publish (Join-Path $root "src\MelodayMusic.App") -c Release -p:Platform=x64 -r win-x64 --self-contained true -p:Version=$Version -p:MelodayLocalBuild=false -o $publish
 if ($LASTEXITCODE -ne 0) { throw "Publish failed" }
 if (-not (Test-Path (Join-Path $publish "MelodayMusic.pri"))) { throw "MelodayMusic.pri missing from publish output" }
 if (-not (Test-Path (Join-Path $publish "MelodayMusic.exe"))) { throw "MelodayMusic.exe missing from publish output" }
@@ -27,6 +27,7 @@ foreach ($file in "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcrunti
     Copy-Item -LiteralPath (Join-Path $crt.FullName $file) -Destination $publish -Force
 }
 Write-Host "Bundled the Visual C++ runtime from $($crt.Parent.Parent.Name)"
+& (Join-Path $PSScriptRoot 'verify-publish.ps1') -PublishPath $publish -LoadNative
 
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",

@@ -109,6 +109,7 @@ public sealed class MediaPlayerEngine : IPlaybackEngine
 
     public async Task<bool> OpenAsync(Uri source, TimeSpan startPosition, bool autoPlay, CancellationToken ct, CrossfadeShape? crossfade = null, double level = 1)
     {
+        if (ct.IsCancellationRequested) return false;
         var crossfading = crossfade is { Overlap.Ticks: > 0 } && _state == EngineState.Playing && _active.Source is not null;
         FinishFade();
         var deck = crossfading ? Other(_active) : _active;
@@ -141,6 +142,7 @@ public sealed class MediaPlayerEngine : IPlaybackEngine
                 try { opened = await tcs.Task.ConfigureAwait(true); }
                 catch (OperationCanceledException) { opened = false; }
             }
+            if (!ReferenceEquals(deck.OpenTcs, tcs) || ct.IsCancellationRequested) return false;
             if (!opened)
             {
                 if (crossfading) Unload(deck);

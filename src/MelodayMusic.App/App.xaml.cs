@@ -39,7 +39,9 @@ public partial class App : Application
     public static MainWindow? MainWindow => (Current as App)?._window;
 
     public static string Version =>
-        typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0";
+        typeof(App).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false)
+            .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0]
+        ?? (typeof(App).Assembly.GetName().Version is { } v ? $"{v.Major}.{v.Minor}.{v.Build}" : "0.0.0");
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
@@ -295,6 +297,12 @@ public partial class App : Application
         services.AddSingleton(_ => new Core.Taste.TasteExclusions(Path.Combine(AppPaths.Root, "taste", "excluded.json")));
         services.AddSingleton(_ => new Core.Taste.TasteMemory(Path.Combine(AppPaths.Root, "taste", "memory.json"), legacyPath: Path.Combine(AppPaths.Root, "radio", "skips.json")));
         services.AddSingleton<TasteService>();
+        services.AddSingleton(sp => new Core.Playlists.BirthdayStore(
+            new Core.Security.ProtectedSecret(AppPaths.Birthday, "Birthday", sp.GetRequiredService<ILogger<Core.Security.ProtectedSecret>>())));
+        services.AddSingleton(sp => new Core.Weather.LocationStore(
+            new Core.Security.ProtectedSecret(AppPaths.Location, "Location", sp.GetRequiredService<ILogger<Core.Security.ProtectedSecret>>())));
+        services.AddSingleton(sp => new WeatherService(sp.GetRequiredKeyedService<HttpClient>("integrations"),
+            sp.GetRequiredService<Core.Weather.LocationStore>(), sp.GetRequiredService<ILogger<WeatherService>>()));
         services.AddSingleton<MadePlaylistService>();
         services.AddSingleton<MoodTagService>();
         services.AddSingleton(_ => new Core.Radio.LiveScheduleStore(AppPaths.LiveStations));

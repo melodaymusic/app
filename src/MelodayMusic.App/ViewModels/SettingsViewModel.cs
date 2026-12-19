@@ -92,7 +92,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string TransitionNote => TransitionIndex switch
     {
         1 => "",
-        2 => "Beat-aware transitions. Albums play without mixing.",
+        2 => "Plain blends around instrumental intros and outros, with gentle tempo matching. No effects. Albums play without mixing.",
         _ => "",
     };
     [ObservableProperty] public partial double CrossfadeSeconds { get; set; } = Core.Playback.Crossfade.DefaultSeconds;
@@ -519,6 +519,67 @@ public sealed partial class SettingsViewModel : ObservableObject
         ShowDayParts();
     }
 
+    private static Core.Playlists.BirthdayStore BirthdayStore => App.Services.GetRequiredService<Core.Playlists.BirthdayStore>();
+
+    /// <summary>Your birthday, for the birthday playlists. Read from and saved to its own encrypted file, never settings.json.</summary>
+    [ObservableProperty] public partial DateTimeOffset? Birthday { get; private set; } = ToDate(BirthdayStore.Get());
+
+    public bool HasBirthday => Birthday is not null;
+
+    partial void OnBirthdayChanged(DateTimeOffset? value) => OnPropertyChanged(nameof(HasBirthday));
+
+    private static DateTimeOffset? ToDate(DateOnly? day) => day is { } d ? new DateTimeOffset(d.ToDateTime(TimeOnly.MinValue)) : null;
+
+    public void SetBirthday(DateTimeOffset? date)
+    {
+        DateOnly? day = date is { } d ? DateOnly.FromDateTime(d.Date) : null;
+        if (day is { } chosen && !Core.Playlists.BirthdayStore.Valid(chosen)) day = BirthdayStore.Get();
+        try
+        {
+            BirthdayStore.Set(day);
+            Birthday = ToDate(day);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            Birthday = ToDate(BirthdayStore.Get());
+            OnPropertyChanged(nameof(Birthday));
+            _notifications.ShowError("Couldn't update your birthday", "Your previous choice is still saved. Please try again.");
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveBirthday() => SetBirthday(null);
+
+    private static Core.Weather.LocationStore LocationStore => App.Services.GetRequiredService<Core.Weather.LocationStore>();
+
+    /// <summary>The town picked for the weather playlist, from its own encrypted file, never settings.json.</summary>
+    [ObservableProperty] public partial string? LocationName { get; private set; } = LocationStore.Get()?.Name;
+
+    public bool HasLocation => LocationName is not null;
+
+    partial void OnLocationNameChanged(string? value) => OnPropertyChanged(nameof(HasLocation));
+
+    public Task<IReadOnlyList<Core.Weather.Place>> FindPlacesAsync(string text, CancellationToken ct) =>
+        App.Services.GetRequiredService<WeatherService>().SearchAsync(text, ct);
+
+    public void SetLocation(Core.Weather.Place? place)
+    {
+        try
+        {
+            LocationStore.Set(place);
+            LocationName = LocationStore.Get()?.Name;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            LocationName = LocationStore.Get()?.Name;
+            OnPropertyChanged(nameof(LocationName));
+            _notifications.ShowError("Couldn't update your location", "Your previous choice is still saved. Please try again.");
+        }
+    }
+
+    [RelayCommand]
+    private void RemoveLocation() => SetLocation(null);
+
     [ObservableProperty] public partial bool HasAiKey { get; private set; }
     [ObservableProperty] public partial bool IsCheckingAiKey { get; private set; }
     [ObservableProperty] public partial string AiKeyStatus { get; private set; } = string.Empty;
@@ -717,6 +778,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings.Current.Crossfade = value == 1;
         _settings.Current.AutoMix = value == 2;
         _settings.Save();
+        App.Services.GetRequiredService<PlayerService>().RefreshMix();
     }
 
     partial void OnLyricsFallbackChanged(bool value)

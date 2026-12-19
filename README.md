@@ -73,14 +73,16 @@ and go easy on me, I'm still learning.
 - The Meloday Engine, which analyses your songs on your PC to learn how they sound. It powers
   Sonic Radio, Sonic Adventure and the sound-based playlists. With Plex Pass, Plex's own sonic
   analysis fills in for songs it hasn't learned yet, and you can switch the engine's learning off.
-- AutoMix, an audio engine built on NAudio and WASAPI that beat-matches songs into each other,
-  with filter sweeps or echo-outs for pairs that can't be matched.
+- AutoMix, an audio engine built on NAudio and WASAPI that uses plain volume blends and modest,
+  pitch-preserving tempo changes. Instrumental intros and outros allow longer blends; uncertain
+  analysis gets a short fade or sequential playback, without transition effects.
 - Synced lyrics from LRCLIB or Plex, and Lyric Studio for timing or adjusting lyrics yourself.
 - Visualizers in Now Playing, including lyric videos and projectM with five MilkDrop presets.
 - Trends: your listening by artist, album, song, genre, decade, time of day and day of the week,
   with a listening calendar, a Monthly Replay of every month you've listened, and share cards to save or copy.
 - Playlist sharing: save any playlist as an M3U8 file, a spreadsheet or a list. Import one and Meloday
-  finds the songs in your library. It reads M3U, XSPF, CSV and plain text.
+  finds the songs in your library. It reads M3U, XSPF, CSV, plain text, Apple Music exports and songs
+  copied straight off a streaming service's playlist page.
 - Optional Last.fm, ListenBrainz and MusicBrainz integration. Each needs your own key or account,
   and the app works without them.
 - Pins, a configurable Home page, folders, grid and list views, and a mini player.

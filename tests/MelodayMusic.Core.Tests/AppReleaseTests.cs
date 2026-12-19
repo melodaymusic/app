@@ -29,6 +29,11 @@ public class AppReleaseTests
     [InlineData("1.10.0", false)]
     [InlineData("0.99.0", true)]
     [InlineData("dev", false)]
+    [InlineData("1.2.1-local", false)]
+    [InlineData("1.2.0-local", true)]
+    [InlineData("1.1.9-local", true)]
+    [InlineData("1.2.0+commit", false)]
+    [InlineData("1.2.0-local+commit", true)]
     public void Only_a_later_version_is_an_update(string installed, bool newer) =>
         Assert.Equal(newer, AppRelease.Parse(Json())!.IsNewerThan(installed));
 

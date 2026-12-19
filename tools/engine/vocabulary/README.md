@@ -9,7 +9,7 @@ and a phrase's text vector live in one space: the closer they point, the better 
 the audio half. This feature adds the text half, mostly ahead of time:
 
 1. **Vocabulary (offline).** `tools/engine/vocabulary/vocabulary.json` is a curated list of 187 words in nine groups (mood, energy,
-   genre, style, era, instruments, vocals, texture, moments) with about 1,380 aliases, the everyday words and phrases search maps
+   genre, style, era, instruments, vocals, texture, moments) with about 1,530 aliases, the everyday words and phrases search maps
    onto them (`chill`, `bangers`, `3am`, `no vocals`, `k-pop`…). Mood words use Plex's (AllMusic) mood names so they can stand in
    for missing Plex moods; energy words carry a mix energy band (Low, Medium, High). Era is marked `"describe": false`: search
    uses it, but the Sound Fingerprint never labels a song with a decade.
@@ -47,7 +47,7 @@ recent library, and most voice qualities (auto-tune, raspy, deep) didn't hold up
 ### Description search
 
 `SoundVocabulary.Query` reads a search into the words ME knows: labels and aliases, longest match first, ignoring case, accents,
-apostrophes, hyphens and filler such as "music" or "for the", and forgiving word forms ("chilling", "rainy days"). "Not", "no",
+apostrophes, hyphens and filler such as "music", "for the" or praise ("awesome", "fire"), and forgiving word forms ("chilling", "rainy days"). "Not", "no",
 "without" and the like flip the next word ("chill, not sad"). Every analysed song is scored by each word's calibrated z-score (how
 far above the library's usual for that word, in its own spread), averaged so a broad word can't drown out a specific one, with a
 flipped word pulling away. The Search page shows the best twelve under what was typed: **Sounds Like “rainy day jazz”**.

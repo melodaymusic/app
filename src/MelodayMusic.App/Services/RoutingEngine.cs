@@ -45,6 +45,8 @@ public sealed class RoutingEngine : IPlaybackEngine
     public void Route(CastEngine? cast)
     {
         var old = Active;
+        var volume = old.Volume;
+        var muted = old.IsMuted;
         old.Stop();
         if (_cast is { } previous)
         {
@@ -56,8 +58,9 @@ public sealed class RoutingEngine : IPlaybackEngine
         {
             Hook(cast);
             cast.Info = _info;
-            cast.Volume = _local.Volume;
         }
+        Active.Volume = volume;
+        Active.IsMuted = muted;
     }
 
     private void Hook(IPlaybackEngine engine)

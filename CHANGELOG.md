@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.100.2
+
+Changed
+- AutoMix uses plain volume blends without transition effects. Tempo changes are limited to 3% per song, and available vocal timing determines how much the songs overlap.
+- Settings panes are centred within the content area in wide windows.
+
+Fixed
+- Downloads keep their source server when queued and no longer collide across Plex servers with the same song ID.
+- Cancelled playback loads release their decoders. Repeat One, stop-after-song and transition-setting changes cancel prepared mixes.
+- Plex playlist updates read every page before reordering, including playlists longer than 200 songs.
+- Weather requests time out and discard results for a location that has changed. Made for You keep preferences stay with their library.
+- Import matching avoids substituting different named live performances, and previews show the matched songs.
+- Damaged saved-state files are preserved for recovery, and a damaged history header no longer hides valid plays.
+- Fixed a native Home-screen crash and reduced temporary allocations during library analysis.
+- Local builds identify themselves separately from published releases, so update checks compare the correct versions.
+
 ## 0.100.1
 
 New

@@ -4,6 +4,20 @@ namespace MelodayMusic.Core.Tests;
 
 public class AnalysisLibrarySummaryTests
 {
+    [Fact]
+    public void Summarising_a_large_library_does_not_allocate_arrays_for_every_song()
+    {
+        var note = new AnalysisNote(true, 120, 0, 0.8, true);
+        var rows = Enumerable.Repeat<(AnalysisNote? Head, AnalysisNote? Tail)>((note, note), 40_000).ToArray();
+        AnalysisLibrarySummary.FromNotes(rows.Length, rows);
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        var summary = AnalysisLibrarySummary.FromNotes(rows.Length, rows);
+        var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(40_000, summary.Complete);
+        Assert.Equal(120, summary.AverageBpm);
+        Assert.True(allocated < 16_384, $"Allocated {allocated:N0} bytes while summarising 40,000 songs.");
+    }
+
     private static AudioAnalysis Feature(double bpm, int key = 0) => new()
     {
         Bpm = bpm, TempoConfidence = 0.8, Beats = Enumerable.Range(0, 10).Select(i => (double)i).ToArray(),

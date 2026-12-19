@@ -39,8 +39,8 @@
             </ListView.ItemTemplate>
         </ListView>
         <ScrollViewer x:Name="SettingsScroller" Grid.Row="2" Grid.Column="1" Margin="0,24,0,0" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" AutomationProperties.AutomationId="PageScroller">
-            <StackPanel Spacing="{StaticResource MelodaySpaceGroup}" MaxWidth="1040" HorizontalAlignment="Stretch" Padding="0,0,8,8" Background="Transparent">
+                      HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" SizeChanged="OnScrollerSizeChanged" AutomationProperties.AutomationId="PageScroller">
+            <StackPanel x:Name="SettingsContent" Spacing="{StaticResource MelodaySpaceGroup}" MaxWidth="1040" HorizontalAlignment="Center" Padding="0,0,8,8" Background="Transparent">
 <StackPanel x:Name="BackgroundGroup" Style="{StaticResource MelodayGroupStyle}">
                 <TextBlock Text="Windows" Style="{StaticResource MelodayGroupHeaderText}" />
                 <Border Style="{StaticResource MelodayGroupListStyle}">
@@ -917,6 +917,70 @@
                             </StackPanel>
                             <ToggleSwitch Grid.Column="2" IsOn="{x:Bind ViewModel.MelodayPlexPlaylist, Mode=TwoWay}" OnContent="" OffContent="" MinWidth="0"
                                           AutomationProperties.Name="Keep Meloday as a playlist on Plex" AutomationProperties.AutomationId="MelodayPlexToggle" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+<StackPanel x:Name="BirthdayGroup" Style="{StaticResource MelodayGroupStyle}">
+                <TextBlock Text="Birthday" Style="{StaticResource MelodayGroupHeaderText}" />
+                <Border Style="{StaticResource MelodayGroupListStyle}">
+                    <StackPanel Style="{StaticResource MelodayGroupRowsStyle}">
+                        <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <controls:LucideIcon Icon="Calendar" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Birthday" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="Meloday makes playlists from it in Made for You: your sign, the zodiac season, your birthday week and the years that shaped your music."
+                                           Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                            <CalendarDatePicker x:Name="BirthdayPicker" Grid.Column="2" Date="{x:Bind ViewModel.Birthday, Mode=OneWay}" MinWidth="160" VerticalAlignment="Center"
+                                                PlaceholderText="Add your birthday" DisplayMode="Decade" DateChanged="OnBirthdayChanged"
+                                                AutomationProperties.Name="Birthday" AutomationProperties.AutomationId="Birthday" />
+                        </Grid>
+                        <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <controls:LucideIcon Icon="Lock" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Where it goes" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="It's saved only on this PC, encrypted to your Windows account. Meloday never sends it to Plex or any other service, or writes it to logs. Some playlist names and descriptions come from it, like &#x201C;Scorpio&#x201D; or &#x201C;Class of 2010&#x201D;, and those go along when you keep one of these playlists on Plex, save a copy or share it."
+                                           Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="Remove Birthday" Style="{StaticResource MelodaySecondaryButtonStyle}" Command="{x:Bind ViewModel.RemoveBirthdayCommand}"
+                                    IsEnabled="{x:Bind ViewModel.HasBirthday, Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AutomationId="RemoveBirthday" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+<StackPanel x:Name="LocationGroup" Style="{StaticResource MelodayGroupStyle}">
+                <TextBlock Text="Weather" Style="{StaticResource MelodayGroupHeaderText}" />
+                <Border Style="{StaticResource MelodayGroupListStyle}">
+                    <StackPanel Style="{StaticResource MelodayGroupRowsStyle}">
+                        <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <controls:LucideIcon Icon="CloudSun" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Town or city" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="Meloday checks the weather there and makes a playlist for it in Made for You, like &#x201C;Rain on the Window&#x201D; when it rains."
+                                           Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                            <AutoSuggestBox x:Name="LocationBox" Grid.Column="2" Width="260" VerticalAlignment="Center" PlaceholderText="Add your town"
+                                            helpers:EditorChrome.Neutral="True" FontFamily="{StaticResource MelodayFont}" FontSize="{StaticResource MelodayFontBody}"
+                                            FontWeight="Medium" CornerRadius="{StaticResource MelodayRadiusControl}" UpdateTextOnSelect="False"
+                                            TextChanged="OnLocationTextChanged" QuerySubmitted="OnLocationSubmitted" LostFocus="OnLocationLostFocus"
+                                            AutomationProperties.Name="Town or city" AutomationProperties.AutomationId="Location" />
+                        </Grid>
+                        <Grid Style="{StaticResource MelodayGroupRowStyle}">
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <controls:LucideIcon Icon="Lock" VerticalAlignment="Center" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                <TextBlock Text="Where it goes" Style="{StaticResource MelodayBodyText}" />
+                                <TextBlock Text="What you type here goes to Open-Meteo, a free weather service, to find the place. After that, Meloday sends Open-Meteo only a rough position, to within about 10 km, a few times a day. Nothing else about you goes with it. The place is saved only on this PC, encrypted to your Windows account, and never goes to Plex or into logs or playlist names. Keeping the weather playlist on Plex or sharing it shares the weather, not where you are."
+                                           Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
+                            </StackPanel>
+                            <Button Grid.Column="2" Content="Remove Town" Style="{StaticResource MelodaySecondaryButtonStyle}" Command="{x:Bind ViewModel.RemoveLocationCommand}"
+                                    IsEnabled="{x:Bind ViewModel.HasLocation, Mode=OneWay}" VerticalAlignment="Center" AutomationProperties.AutomationId="RemoveLocation" />
                         </Grid>
                     </StackPanel>
                 </Border>

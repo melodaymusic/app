@@ -102,7 +102,7 @@ public static class SongInfoDialog
             ("Size", m?.Size is > 0 ? Format.Bytes(m.Size.Value) : null),
             ("Sound Check", level?.GainDb is { } gain ? $"{gain:+0.0;-0.0;0} dB" : null),
             ("Plex sonic analysis", track.HasSonicAnalysis ? "Yes" : "Not available"),
-            ("On this computer", App.Services.GetRequiredService<DownloadService>().IsDownloaded(track.RatingKey) ? "Downloaded" : null),
+            ("On this computer", App.Services.GetRequiredService<DownloadService>().IsDownloaded(track) ? "Downloaded" : null),
             ("Location", m?.FilePath)));
 
         dialog.Content = new ScrollViewer { MaxHeight = Dialogs.ContentHeight(600), Content = body };

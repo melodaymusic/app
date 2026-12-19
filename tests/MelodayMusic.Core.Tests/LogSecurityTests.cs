@@ -34,6 +34,15 @@ public class LogSecurityTests
     }
 
     [Fact]
+    public void Playlist_updates_do_not_log_birthday_derived_titles_or_descriptions_in_request_urls()
+    {
+        var result = PlexHttp.Redact("PUT https://plex.test/playlists/1?title=Born%20in%201980&summary=Your%20private%20years&smart=0");
+        Assert.DoesNotContain("1980", result);
+        Assert.DoesNotContain("years", result);
+        Assert.Contains("smart=0", result);
+    }
+
+    [Fact]
     public void Clearing_logs_preserves_other_files_and_new_logs_still_work()
     {
         var folder = Path.Combine(Path.GetTempPath(), "meloday-log-test-" + Guid.NewGuid());

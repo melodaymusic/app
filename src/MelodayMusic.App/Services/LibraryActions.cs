@@ -430,6 +430,11 @@ public sealed class LibraryActions
     public async Task<Playlist?> CreatePlaylistAsync(string title, IReadOnlyList<MediaItem> items, string? description = null, string? coverPath = null)
     {
         if (_session.Client is not { } client) return null;
+        if (items.OfType<Track>().Any(t => t.ServerId is { Length: > 0 } server && server != client.Server.MachineIdentifier))
+        {
+            _notifications.ShowError("Library changed", "Return to the original library and preview the import again.");
+            return null;
+        }
         try
         {
             var keys = new List<string>();

@@ -107,7 +107,10 @@ public class LyricVisualTests
     [Fact]
     public void The_face_has_its_file_in_the_package_and_no_other_font_is_left_over()
     {
-        var fonts = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "MelodayMusic.App", "Assets", "Fonts"));
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "MelodayMusic.sln"))) root = root.Parent;
+        Assert.NotNull(root);
+        var fonts = Path.Combine(root.FullName, "src", "MelodayMusic.App", "Assets", "Fonts");
         foreach (var file in LyricFonts.All.SelectMany(t => t.Files)) Assert.True(File.Exists(Path.Combine(fonts, file)), file);
         Assert.Equal(new[] { "DMSans.ttf" }, Directory.GetFiles(fonts, "*.ttf").Select(Path.GetFileName).OrderBy(n => n));
     }

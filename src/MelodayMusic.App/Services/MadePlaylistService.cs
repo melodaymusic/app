@@ -8,6 +8,7 @@ using MelodayMusic.Core.Plex;
 using MelodayMusic.Core.Services;
 using MelodayMusic.Core.Taste;
 using MelodayMusic.Core.Trends;
+using MelodayMusic.Core.Weather;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -25,6 +26,27 @@ public sealed class MadePlaylistService : IDisposable
         public Dictionary<string, string> PlexKeys { get; set; } = [];
         public HashSet<string> KeepOnPlex { get; set; } = [];
         public Dictionary<string, List<Rotation>> Rotations { get; set; } = [];
+        public Dictionary<string, BirthdayEdition> Birthday { get; set; } = [];
+        public Dictionary<string, WeatherEdition> Weather { get; set; } = [];
+    }
+
+    // The weather playlist. Only the kind of weather ("rain") and the songs are kept; the place never is.
+    private sealed class WeatherEdition
+    {
+        public string Mood { get; set; } = string.Empty;
+        public DateTimeOffset BuiltAt { get; set; }
+        public List<string> Tracks { get; set; } = [];
+    }
+
+    // The birthday playlists for one week. Only song keys under neutral ids are kept here; the birthday and the titles it gives
+    // ("Scorpio", "Class of 2010") never are. Season is the zodiac season it was made in, which is the same for everyone.
+    private sealed class BirthdayEdition
+    {
+        public string Week { get; set; } = string.Empty;
+        public string Season { get; set; } = string.Empty;
+        public DateTimeOffset BuiltAt { get; set; }
+        public Dictionary<string, List<string>> Tracks { get; set; } = [];
+        public HashSet<string> Widened { get; set; } = [];
     }
 
     // One week of My Obsessions, My Echo Chamber and My Discoveries. Past weeks are kept for the rules that look back
@@ -53,6 +75,11 @@ public sealed class MadePlaylistService : IDisposable
     private readonly Dislikes _dislikes;
     private readonly BackgroundAudioAnalysis _analysis;
     private readonly ListeningLog _listening;
+    private readonly BirthdayStore _birthday;
+    private int _birthdayVersion, _birthdayBuilt;
+    private readonly LocationStore _location;
+    private readonly WeatherService _weather;
+    private int _locationVersion, _locationBuilt;
     private readonly ILogger<MadePlaylistService> _log;
     private readonly string _path = Path.Combine(AppPaths.Root, "made", "playlists.json");
     private readonly SemaphoreSlim _building = new(1, 1);
@@ -61,11 +88,15 @@ public sealed class MadePlaylistService : IDisposable
     private readonly Dictionary<string, IReadOnlyList<Track>> _resolved = new(StringComparer.Ordinal);
     private State _state;
     private IReadOnlyList<Playlist> _playlists = [];
+    private string? _shownScope;
 
     public MadePlaylistService(PlexSession session, MelodayEngine engine, TasteService taste, Dislikes dislikes, BackgroundAudioAnalysis analysis,
-        ListeningLog listening, ILogger<MadePlaylistService> log)
+        ListeningLog listening, BirthdayStore birthday, LocationStore location, WeatherService weather, ILogger<MadePlaylistService> log)
     {
+        _location = location;
+        _weather = weather;
         _listening = listening;
+        _birthday = birthday;
         _analysis = analysis;
         _session = session;
         _engine = engine;
@@ -82,6 +113,8 @@ public sealed class MadePlaylistService : IDisposable
             known = true;
             _ = EnsureAsync();
         };
+        _birthday.Changed += (_, _) => Rebuild(ref _birthdayVersion);
+        _location.Changed += (_, _) => Rebuild(ref _locationVersion);
         _timer = new Timer(_ => _ = EnsureAsync(), null, TimeSpan.FromMinutes(1), CheckEvery);
         _ = EnsureAsync();
     }
@@ -119,6 +152,8 @@ public sealed class MadePlaylistService : IDisposable
         lock (_state)
         {
             if (Rotations.IsRotation(id)) return CurrentRotation(Scope)?.Lists.GetValueOrDefault(id);
+            if (BirthdayPlaylists.IsId(id)) return _state.Birthday.TryGetValue(Scope, out var birthday) ? birthday.Tracks.GetValueOrDefault(id) : null;
+            if (WeatherPlaylists.IsId(id)) return _state.Weather.TryGetValue(Scope, out var weather) ? weather.Tracks : null;
             return _state.Editions.TryGetValue(Scope, out var edition) ? edition.Tracks.GetValueOrDefault(id) : null;
         }
     }
@@ -149,7 +184,7 @@ public sealed class MadePlaylistService : IDisposable
 
     public bool KeepsOnPlex(Playlist playlist)
     {
-        lock (_state) return MadePlaylists.RecipeOf(playlist.RatingKey) is { } r && _state.KeepOnPlex.Contains(r.Id);
+        lock (_state) return MadePlaylists.RecipeOf(playlist.RatingKey) is { } r && _state.KeepOnPlex.Contains(Scope + "|" + r.Id);
     }
 
     public async Task SetKeepOnPlexAsync(Playlist playlist, bool on)
@@ -157,8 +192,8 @@ public sealed class MadePlaylistService : IDisposable
         if (MadePlaylists.RecipeOf(playlist.RatingKey) is not { } recipe) return;
         lock (_state)
         {
-            if (on) _state.KeepOnPlex.Add(recipe.Id);
-            else _state.KeepOnPlex.Remove(recipe.Id);
+            if (on) _state.KeepOnPlex.Add(Scope + "|" + recipe.Id);
+            else _state.KeepOnPlex.Remove(Scope + "|" + recipe.Id);
         }
         Save();
         if (on) await SyncAsync(recipe).ConfigureAwait(false);
@@ -186,12 +221,19 @@ public sealed class MadePlaylistService : IDisposable
             var now = DateTimeOffset.Now;
             var week = MadePlaylists.WeekOf(now).ToString("yyyy-MM-dd");
             var scope = Scope;
+            bool migrated;
+            lock (_state) migrated = PlaylistKeeps.Migrate(_state.KeepOnPlex, _state.PlexKeys.Keys, scope);
+            if (migrated) Save();
             Edition? edition;
             lock (_state) _state.Editions.TryGetValue(scope, out edition);
             var rotated = await EnsureRotationsAsync(client, now, force).ConfigureAwait(false);
+            var birthdayMade = await EnsureBirthdayAsync(client, now, force).ConfigureAwait(false);
+            var weatherMade = await EnsureWeatherAsync(client, now, force).ConfigureAwait(false);
+            if (scope != Scope) return;
             if (force || edition is null || edition.Week != week || edition.Tracks.Count == 0 || edition.Recipes != RecipesVersion)
             {
                 var made = await BuildAsync(client, now).ConfigureAwait(false);
+                if (scope != Scope) return;
                 if (made is null)
                 {
                     await ShowAsync(edition).ConfigureAwait(false);
@@ -204,16 +246,26 @@ public sealed class MadePlaylistService : IDisposable
                 _log.LogInformation("Made by Meloday: {Count} playlists for the week of {Week}", edition.Tracks.Count, week);
                 await ShowAsync(edition).ConfigureAwait(false);
                 List<string> kept;
-                lock (_state) kept = [.. _state.KeepOnPlex];
+                lock (_state) kept = PlaylistKeeps.InScope(_state.KeepOnPlex, Scope);
                 foreach (var id in kept)
                     if (MadePlaylists.RecipeOf(MadePlaylists.KeyPrefix + id) is { } recipe) await SyncAsync(recipe).ConfigureAwait(false);
                 return;
             }
-            if (_playlists.Count == 0 || rotated) await ShowAsync(edition).ConfigureAwait(false);
+            if (_shownScope != Scope || _playlists.Count == 0 || rotated || birthdayMade || weatherMade) await ShowAsync(edition).ConfigureAwait(false);
+            bool keepsWeather;
+            lock (_state) keepsWeather = _state.KeepOnPlex.Contains(Scope + "|" + WeatherPlaylists.Id);
+            if (weatherMade && keepsWeather && WeatherPlaylists.Current is { } forecast) await SyncAsync(forecast).ConfigureAwait(false);
+            if (birthdayMade)
+            {
+                List<string> birthdays;
+                lock (_state) birthdays = PlaylistKeeps.InScope(_state.KeepOnPlex, Scope).Where(BirthdayPlaylists.IsId).ToList();
+                foreach (var id in birthdays)
+                    if (MadePlaylists.RecipeOf(MadePlaylists.KeyPrefix + id) is { } recipe) await SyncAsync(recipe).ConfigureAwait(false);
+            }
             if (rotated)
             {
                 List<string> kept;
-                lock (_state) kept = _state.KeepOnPlex.Where(Rotations.IsRotation).ToList();
+                lock (_state) kept = PlaylistKeeps.InScope(_state.KeepOnPlex, Scope).Where(Rotations.IsRotation).ToList();
                 foreach (var id in kept)
                     if (MadePlaylists.RecipeOf(MadePlaylists.KeyPrefix + id) is { } recipe) await SyncAsync(recipe).ConfigureAwait(false);
             }
@@ -255,13 +307,7 @@ public sealed class MadePlaylistService : IDisposable
         var disliked = await _dislikes.GetAsync().ConfigureAwait(false);
         var calibration = await _engine.CalibrationAsync().ConfigureAwait(false);
         var taste = _taste.Engine;
-        var library = await Task.Run(() =>
-        {
-            var vectors = snapshot.Values.ToDictionary(p => p.Track.RatingKey, p => p.Vector, StringComparer.Ordinal);
-            return MelodayText.Dedupe(snapshot.Values.Select(p => p.Track).Where(disliked.Eligible))
-                .Select(t => new PlaylistCandidate<Track>(t, t.RatingKey, t.ArtistTitle ?? t.DisplayArtist, vectors[t.RatingKey]))
-                .ToList();
-        }).ConfigureAwait(false);
+        var library = await Task.Run(() => Candidates(snapshot, disliked.Eligible)).ConfigureAwait(false);
         var week = MadePlaylists.WeekOf(now);
         var used = new HashSet<string>(StringComparer.Ordinal);
         var edition = new Edition { Week = week.ToString("yyyy-MM-dd"), BuiltAt = now, Recipes = RecipesVersion };
@@ -293,6 +339,262 @@ public sealed class MadePlaylistService : IDisposable
             return null;
         }
         return edition;
+    }
+
+    private static List<PlaylistCandidate<Track>> Candidates(IReadOnlyDictionary<string, EngineProfile> snapshot, Func<Track, bool> eligible)
+    {
+        var vectors = snapshot.Values.ToDictionary(p => p.Track.RatingKey, p => p.Vector, StringComparer.Ordinal);
+        return MelodayText.Dedupe(snapshot.Values.Select(p => p.Track).Where(eligible))
+            .Select(t => new PlaylistCandidate<Track>(t, t.RatingKey, t.ArtistTitle ?? t.DisplayArtist, vectors[t.RatingKey]))
+            .ToList();
+    }
+
+    private void Rebuild(ref int version)
+    {
+        Interlocked.Increment(ref version);
+        _ = Task.Run(async () =>
+        {
+            // Waits out a build that's already running, so the change isn't missed until the next half-hourly check.
+            await _building.WaitAsync().ConfigureAwait(false);
+            _building.Release();
+            await EnsureAsync().ConfigureAwait(false);
+        });
+    }
+
+    /// <summary>
+    /// Makes this week's birthday playlists if they aren't made yet, or clears them when the birthday is removed. True when what's
+    /// shown should change. Everything is chosen from songs the Meloday Engine already has on this PC: no year range or anything
+    /// else from the birthday goes to Plex, only the keys of the songs picked, as for any playlist.
+    /// </summary>
+    private async Task<bool> EnsureBirthdayAsync(PlexServerClient client, DateTimeOffset now, bool force)
+    {
+        var version = Volatile.Read(ref _birthdayVersion);
+        var changed = version != _birthdayBuilt;
+        if (changed)
+            lock (_state) _state.Birthday.Clear();
+        if (_birthday.Get() is not { } birthday)
+        {
+            bool had;
+            lock (_state)
+            {
+                had = _state.Birthday.Count > 0;
+                _state.Birthday.Clear();
+            }
+            _birthdayBuilt = version;
+            if (!had && !changed) return false;
+            Save();
+            BirthdayPlaylists.Use([]);
+            MadePlaylistCover.Forget(BirthdayPlaylists.Ids);
+            if (_session.Server?.MachineIdentifier is { } server)
+            {
+                var recents = App.Services.GetRequiredService<Core.Home.RecentStore>();
+                foreach (var id in BirthdayPlaylists.Ids) recents.Forget(server, Core.Pins.PinKind.Playlist, MadePlaylists.KeyPrefix + id);
+            }
+            lock (_resolved) _resolved.Clear();
+            return true;
+        }
+        var scope = Scope;
+        var week = MadePlaylists.WeekOf(now).ToString("yyyy-MM-dd");
+        var season = Zodiac.Of(DateOnly.FromDateTime(now.DateTime)).Name;
+        BirthdayEdition? edition;
+        lock (_state) _state.Birthday.TryGetValue(scope, out edition);
+        if (!force && edition is not null && edition.Week == week && edition.Season == season) return false;
+        try
+        {
+            var made = await BuildBirthdayAsync(client, birthday, now).ConfigureAwait(false);
+            if (made is null) return changed;
+            if (scope != Scope || version != Volatile.Read(ref _birthdayVersion)) return true;
+            lock (_state) _state.Birthday[scope] = made;
+            _birthdayBuilt = version;
+            Save();
+            lock (_resolved) _resolved.Clear();
+            _log.LogInformation("Made by Meloday: birthday playlists made for the week of {Week}", week);
+            return true;
+        }
+        catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            _log.LogInformation("Made by Meloday: birthday playlists not made this time ({Message})", ex.Message);
+            return changed;
+        }
+    }
+
+    private async Task<BirthdayEdition?> BuildBirthdayAsync(PlexServerClient client, DateOnly birthday, DateTimeOffset now)
+    {
+        if (_engine.Vocabulary is not { } vocabulary || !_analysis.InventoryKnown) return null;
+        var snapshot = _engine.Snapshot();
+        if (snapshot.Count < Minimum) return null;
+        var disliked = await _dislikes.GetAsync().ConfigureAwait(false);
+        var calibration = await _engine.CalibrationAsync().ConfigureAwait(false);
+        var taste = _taste.Engine;
+        var library = await Task.Run(() => Candidates(snapshot, disliked.Eligible)).ConfigureAwait(false);
+        var today = DateOnly.FromDateTime(now.DateTime);
+        var week = MadePlaylists.WeekOf(now);
+        var edition = new BirthdayEdition { Week = week.ToString("yyyy-MM-dd"), Season = Zodiac.Of(today).Name, BuiltAt = now };
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        // Your taste leads: what you play, rate, skip and come back to, and what you usually play at this time of day. The sign or
+        // the years only decide which songs are in the running, and for the year lists taste counts for even more than the year.
+        double Score(Track t) => taste.Score(t, now);
+        foreach (var plan in BirthdayPlaylists.Plan(birthday, today))
+        {
+            var seed = MadePlaylists.Seed(plan.Recipe, week);
+            var (pool, widened) = await Task.Run(() =>
+            {
+                if (!plan.ByYear) return (MadePlaylists.Pool(plan.Recipe, library, vocabulary, calibration, used), false);
+                var years = BirthdayPlaylists.YearPool(plan, library.Where(c => !used.Contains(c.Key)).ToList(), t => t.Year, out var wide);
+                // A span of years can hold thousands of songs; keep the few hundred that suit you best before asking Plex for them.
+                var random = new Random(seed);
+                var top = years.Select(p => (p, Rank: p.Fit + YearTaste * Score(p.Candidate.Item) + 0.3 * random.NextDouble()))
+                    .OrderByDescending(p => p.Rank).Take(MadePlaylists.PoolSize).Select(p => p.p).ToList();
+                return ((IReadOnlyList<(PlaylistCandidate<Track> Candidate, double Fit)>)top, wide);
+            }).ConfigureAwait(false);
+            if (pool.Count < MadePlaylists.Smallest) continue;
+            var fresh = (await client.GetItemsAsync(pool.Select(p => p.Candidate.Key)).ConfigureAwait(false))
+                .OfType<Track>().ToDictionary(t => t.RatingKey, StringComparer.Ordinal);
+            var current = pool
+                .Select(p => (Candidate: p.Candidate with { Item = fresh.GetValueOrDefault(p.Candidate.Key) ?? p.Candidate.Item }, p.Fit))
+                .Where(p => fresh.ContainsKey(p.Candidate.Key) && disliked.Eligible(p.Candidate.Item))
+                .ToList();
+            var picked = MadePlaylists.Pick(current, Score, seed, tasteWeight: plan.ByYear ? YearTaste : MadePlaylists.TasteWeight);
+            if (picked.Count == 0) continue;
+            edition.Tracks[plan.Recipe.Id] = picked.Select(t => t.RatingKey).ToList();
+            if (widened) edition.Widened.Add(plan.Recipe.Id);
+            used.UnionWith(edition.Tracks[plan.Recipe.Id]);
+            _taste.Shown(picked);
+        }
+        return edition;
+    }
+
+    private async Task AddBirthdayAsync(List<Playlist> playlists, HashSet<string> shown)
+    {
+        BirthdayEdition? edition;
+        lock (_state) _state.Birthday.TryGetValue(Scope, out edition);
+        if (_birthday.Get() is not { } birthday || edition is null || edition.Tracks.Count == 0)
+        {
+            BirthdayPlaylists.Use([]);
+            return;
+        }
+        var plans = BirthdayPlaylists.Plan(birthday, DateOnly.FromDateTime(edition.BuiltAt.LocalDateTime), edition.Widened);
+        BirthdayPlaylists.Use(plans.Select(p => p.Recipe).ToList());
+        foreach (var recipe in plans.Select(p => p.Recipe))
+        {
+            if (!edition.Tracks.TryGetValue(recipe.Id, out var keys) || keys.Count == 0) continue;
+            var cover = await CoverAsync(recipe, keys, shown).ConfigureAwait(false);
+            playlists.Add(new Playlist
+            {
+                RatingKey = MadePlaylists.KeyFor(recipe),
+                Title = recipe.Title,
+                Summary = recipe.Id == BirthdayPlaylists.Birthday
+                    ? $"{recipe.Description} Made from your birthday, which stays on this PC."
+                    : $"{recipe.Description} Made from your birthday, which stays on this PC. New every Monday.",
+                TrackCount = keys.Count,
+                Thumb = cover,
+                UpdatedAt = edition.BuiltAt,
+                SubtitleOverride = "Made by Meloday",
+            });
+        }
+    }
+
+    private const double YearTaste = 1.4;
+
+    /// <summary>
+    /// Makes the weather playlist when the weather turns, or once a day if it doesn't, and clears it when the place is removed.
+    /// True when what's shown should change. The place goes only to the weather service; Plex gets the song keys, as for any playlist.
+    /// </summary>
+    private async Task<bool> EnsureWeatherAsync(PlexServerClient client, DateTimeOffset now, bool force)
+    {
+        var scope = Scope;
+        var version = Volatile.Read(ref _locationVersion);
+        var changed = version != _locationBuilt;
+        if (changed)
+            lock (_state) _state.Weather.Remove(Scope);
+        var weather = _location.Get() is null ? null : await _weather.NowAsync().ConfigureAwait(false);
+        if (_location.Get() is null)
+        {
+            bool had;
+            lock (_state)
+            {
+                had = _state.Weather.Count > 0;
+                _state.Weather.Clear();
+            }
+            _locationBuilt = version;
+            if (!had && !changed) return false;
+            Save();
+            WeatherPlaylists.Use(null);
+            MadePlaylistCover.Forget([WeatherPlaylists.Id]);
+            if (_session.Server?.MachineIdentifier is { } server)
+                App.Services.GetRequiredService<Core.Home.RecentStore>().Forget(server, Core.Pins.PinKind.Playlist, MadePlaylists.KeyPrefix + WeatherPlaylists.Id);
+            lock (_resolved) _resolved.Clear();
+            return true;
+        }
+        if (scope != Scope || version != Volatile.Read(ref _locationVersion)) return true;
+        if (weather is null) return changed;
+        var recipe = WeatherPlaylists.For(weather);
+        var mood = WeatherPlaylists.MoodOf(weather);
+        WeatherEdition? edition;
+        lock (_state) _state.Weather.TryGetValue(Scope, out edition);
+        if (!force && edition is not null && edition.Mood == mood && now - edition.BuiltAt < TimeSpan.FromDays(1)) return false;
+        try
+        {
+            var made = await BuildWeatherAsync(client, recipe, mood, now).ConfigureAwait(false);
+            if (made is null) return changed;
+            if (scope != Scope || version != Volatile.Read(ref _locationVersion)) return true;
+            lock (_state) _state.Weather[scope] = made;
+            _locationBuilt = version;
+            Save();
+            lock (_resolved) _resolved.Clear();
+            _log.LogInformation("Made by Meloday: weather playlist made for {Weather}", mood);
+            return true;
+        }
+        catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException or IOException)
+        {
+            _log.LogInformation("Made by Meloday: weather playlist not made this time ({Message})", ex.Message);
+            return changed;
+        }
+    }
+
+    private async Task<WeatherEdition?> BuildWeatherAsync(PlexServerClient client, PlaylistRecipe recipe, string mood, DateTimeOffset now)
+    {
+        if (_engine.Vocabulary is not { } vocabulary || !_analysis.InventoryKnown) return null;
+        var snapshot = _engine.Snapshot();
+        if (snapshot.Count < Minimum) return null;
+        var disliked = await _dislikes.GetAsync().ConfigureAwait(false);
+        var calibration = await _engine.CalibrationAsync().ConfigureAwait(false);
+        var taste = _taste.Engine;
+        var library = await Task.Run(() => Candidates(snapshot, disliked.Eligible)).ConfigureAwait(false);
+        var pool = await Task.Run(() => MadePlaylists.Pool(recipe, library, vocabulary, calibration)).ConfigureAwait(false);
+        if (pool.Count < MadePlaylists.Smallest) return null;
+        var fresh = (await client.GetItemsAsync(pool.Select(p => p.Candidate.Key)).ConfigureAwait(false))
+            .OfType<Track>().ToDictionary(t => t.RatingKey, StringComparer.Ordinal);
+        var current = pool
+            .Select(p => (Candidate: p.Candidate with { Item = fresh.GetValueOrDefault(p.Candidate.Key) ?? p.Candidate.Item }, p.Fit))
+            .Where(p => fresh.ContainsKey(p.Candidate.Key) && disliked.Eligible(p.Candidate.Item))
+            .ToList();
+        var picked = MadePlaylists.Pick(current, t => taste.Score(t, now), MadePlaylists.Stable($"{WeatherPlaylists.Id}|{mood}|{now:yyyy-MM-dd-HH}"));
+        if (picked.Count == 0) return null;
+        _taste.Shown(picked);
+        return new WeatherEdition { Mood = mood, BuiltAt = now, Tracks = picked.Select(t => t.RatingKey).ToList() };
+    }
+
+    private async Task AddWeatherAsync(List<Playlist> playlists, HashSet<string> shown)
+    {
+        WeatherEdition? edition;
+        lock (_state) _state.Weather.TryGetValue(Scope, out edition);
+        if (_location.Get() is null || edition is null || edition.Tracks.Count == 0 || WeatherPlaylists.ForMood(edition.Mood) is not { } recipe)
+        {
+            WeatherPlaylists.Use(null);
+            return;
+        }
+        WeatherPlaylists.Use(recipe);
+        playlists.Add(new Playlist
+        {
+            RatingKey = MadePlaylists.KeyFor(recipe),
+            Title = recipe.Title,
+            Summary = $"{recipe.Description} Picked from songs you love for the weather where you are, and it changes when the weather does.",
+            TrackCount = edition.Tracks.Count,
+            Thumb = await CoverAsync(recipe, edition.Tracks, shown).ConfigureAwait(false),
+            UpdatedAt = edition.BuiltAt,
+            SubtitleOverride = "Made by Meloday",
+        });
     }
 
     private async Task AddGenresAsync(PlexServerClient client, Edition edition, Func<Track, bool> eligible, DateTimeOffset now)
@@ -331,6 +633,8 @@ public sealed class MadePlaylistService : IDisposable
     private async Task<string?> CoverAsync(PlaylistRecipe recipe, IReadOnlyList<string> keys, HashSet<string> shown)
     {
         if (GenreEssentials.CoverOf(recipe.Id) is { } genre) return await GenreCoverArt.RenderAsync(genre, _log).ConfigureAwait(false);
+        if (BirthdayPlaylists.SignOf(recipe) is { } sign && await MadePlaylistCover.RenderZodiacAsync(recipe, sign, _log).ConfigureAwait(false) is { } zodiac)
+            return zodiac;
         return await MadePlaylistCover.RenderAsync(recipe, await ArtistPhotoAsync(keys, shown).ConfigureAwait(false), _log).ConfigureAwait(false);
     }
 
@@ -367,6 +671,9 @@ public sealed class MadePlaylistService : IDisposable
 
     private async Task ShowAsync(Edition? edition)
     {
+        var scope = Scope;
+        var birthdayVersion = Volatile.Read(ref _birthdayVersion);
+        var locationVersion = Volatile.Read(ref _locationVersion);
         var playlists = new List<Playlist>();
         var shown = new HashSet<string>(StringComparer.Ordinal);
         if (CurrentRotation(Scope) is { } rotation)
@@ -378,20 +685,21 @@ public sealed class MadePlaylistService : IDisposable
                 var cover = await MadePlaylistCover.RenderAsync(recipe, photo, _log).ConfigureAwait(false);
                 playlists.Add(DescribeRotation(recipe, keys.Count, cover, artist, rotation.BuiltAt, rotation.Relaxed.GetValueOrDefault(recipe.Id) ?? []));
             }
-        if (edition is null)
+        if (edition is not null)
         {
-            if (playlists.Count == 0) return;
-            _playlists = playlists;
-            Changed?.Invoke(this, EventArgs.Empty);
-            return;
+            var recipes = MadePlaylists.Recipes.Concat(edition.Tracks.Keys.Select(GenreEssentials.RecipeOf).OfType<PlaylistRecipe>());
+            foreach (var recipe in recipes)
+            {
+                if (!edition.Tracks.TryGetValue(recipe.Id, out var keys) || keys.Count == 0) continue;
+                var cover = await CoverAsync(recipe, keys, shown).ConfigureAwait(false);
+                playlists.Add(Describe(recipe, keys.Count, cover, edition.BuiltAt));
+            }
         }
-        var recipes = MadePlaylists.Recipes.Concat(edition.Tracks.Keys.Select(GenreEssentials.RecipeOf).OfType<PlaylistRecipe>());
-        foreach (var recipe in recipes)
-        {
-            if (!edition.Tracks.TryGetValue(recipe.Id, out var keys) || keys.Count == 0) continue;
-            var cover = await CoverAsync(recipe, keys, shown).ConfigureAwait(false);
-            playlists.Add(Describe(recipe, keys.Count, cover, edition.BuiltAt));
-        }
+        await AddBirthdayAsync(playlists, shown).ConfigureAwait(false);
+        await AddWeatherAsync(playlists, shown).ConfigureAwait(false);
+        if (edition is null && playlists.Count == 0 && !_playlists.Any(p => BirthdayPlaylists.IsKey(p.RatingKey) || WeatherPlaylists.IsKey(p.RatingKey))) return;
+        if (scope != Scope || birthdayVersion != Volatile.Read(ref _birthdayVersion) || locationVersion != Volatile.Read(ref _locationVersion)) return;
+        _shownScope = scope;
         _playlists = playlists;
         Changed?.Invoke(this, EventArgs.Empty);
     }
@@ -508,6 +816,7 @@ public sealed class MadePlaylistService : IDisposable
                 Lists = lists.Where(l => l.Keys.Count > 0).ToDictionary(l => l.Id, l => l.Keys.ToList()),
                 Relaxed = lists.Where(l => l.Relaxed.Count > 0).ToDictionary(l => l.Id, l => l.Relaxed.ToList()),
             };
+            if (scope != Scope) return false;
             lock (_state)
             {
                 if (!_state.Rotations.TryGetValue(scope, out var weeks)) _state.Rotations[scope] = weeks = [];
@@ -534,7 +843,7 @@ public sealed class MadePlaylistService : IDisposable
     {
         if (_playlists.Count == 0) await EnsureAsync().ConfigureAwait(false);
         List<string> kept;
-        lock (_state) kept = [.. _state.KeepOnPlex];
+        lock (_state) kept = PlaylistKeeps.InScope(_state.KeepOnPlex, Scope);
         var synced = 0;
         foreach (var id in kept)
             if (MadePlaylists.RecipeOf(MadePlaylists.KeyPrefix + id) is { } recipe)
@@ -548,18 +857,24 @@ public sealed class MadePlaylistService : IDisposable
     private async Task SyncAsync(PlaylistRecipe recipe)
     {
         if (_session.Client is not { } client) return;
+        var scope = Scope;
         await _syncing.WaitAsync().ConfigureAwait(false);
         try
         {
+            if (scope != Scope || _shownScope != scope) return;
             var playlist = _playlists.FirstOrDefault(p => p.RatingKey == MadePlaylists.KeyFor(recipe));
             if (playlist is null) return;
             var tracks = await TracksAsync(playlist).ConfigureAwait(false);
-            if (tracks.Count == 0) return;
-            var plexKey = Scope + "|" + recipe.Id;
+            if (tracks.Count == 0 || scope != Scope) return;
+            var plexKey = scope + "|" + recipe.Id;
             string? saved;
             lock (_state) _state.PlexKeys.TryGetValue(plexKey, out saved);
             var key = await PlexPlaylistSync.SyncAsync(client, saved, recipe.Title, playlist.Summary ?? recipe.Description, tracks,
-                playlist.Thumb ?? await CoverAsync(recipe, tracks.Select(t => t.RatingKey).ToList(), []).ConfigureAwait(false)).ConfigureAwait(false);
+                playlist.Thumb ?? await CoverAsync(recipe, tracks.Select(t => t.RatingKey).ToList(), []).ConfigureAwait(false), created: key =>
+                {
+                    lock (_state) _state.PlexKeys[plexKey] = key;
+                    Save();
+                }).ConfigureAwait(false);
             if (key is not null && key != saved)
             {
                 lock (_state) _state.PlexKeys[plexKey] = key;
@@ -568,7 +883,7 @@ public sealed class MadePlaylistService : IDisposable
         }
         catch (Exception ex) when (ex is PlexException or IOException or HttpRequestException or TaskCanceledException)
         {
-            _log.LogWarning(ex, "Made by Meloday: {Playlist} couldn't be updated on Plex", recipe.Title);
+            _log.LogWarning(ex, "Made by Meloday: {Playlist} couldn't be updated on Plex", BirthdayPlaylists.LogName(recipe));
         }
         finally
         {
@@ -584,11 +899,19 @@ public sealed class MadePlaylistService : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
+            FileRecovery.Preserve(_path);
             return new State();
         }
     }
 
+    private readonly object _saveGate = new();
+
     private void Save()
+    {
+        lock (_saveGate) SaveLocked();
+    }
+
+    private void SaveLocked()
     {
         string json;
         lock (_state) json = JsonSerializer.Serialize(_state);
