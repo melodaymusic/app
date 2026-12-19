@@ -54,7 +54,8 @@ public sealed class TransitionPlanner
         var outgoing = LoudnessAsync(current);
         var incoming = LoudnessAsync(next);
         await Task.WhenAll(outgoing, incoming).ConfigureAwait(false);
-        return AutoMix.Plan(outgoing.Result, current.Duration, incoming.Result, next.Duration);
+        return NaturalMix.Fade(AutoMix.Plan(outgoing.Result, current.Duration, incoming.Result, next.Duration),
+            outgoing.Result?.Vocals, incoming.Result?.Vocals);
     }
 
     public async Task<double> LevelAsync(Track track) => AutoMix.LevelFor(await LoudnessAsync(track).ConfigureAwait(false));

@@ -306,7 +306,7 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
         if (deck is null) return false;
         lock (_gate)
         {
-            if (ct.IsCancellationRequested || _current is null)
+            if (ct.IsCancellationRequested || _current is null || _current.ContentSeconds > plan.StartAt.TotalSeconds + 0.05)
             {
                 deck.Dispose();
                 return false;
@@ -324,7 +324,11 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
 
     public void CancelMix()
     {
-        lock (_gate) CancelScheduledLocked();
+        lock (_gate)
+        {
+            CancelScheduledLocked();
+            if (!_handedOver) UndoMixLocked("called off before the handover");
+        }
     }
 
     private void CancelScheduledLocked()

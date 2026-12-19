@@ -20,7 +20,14 @@ public sealed partial record AppRelease(Version Version, string Notes, Uri Page,
     [GeneratedRegex(@"^(#+ .*)\n\n+", RegexOptions.Multiline)]
     private static partial Regex HeadingGap();
 
-    public bool IsNewerThan(string current) => Version.TryParse(current, out var installed) && Version > installed;
+    public bool IsNewerThan(string current)
+    {
+        var label = current.Split('+')[0];
+        var suffix = label.IndexOf('-');
+        var number = suffix < 0 ? label : label[..suffix];
+        return Version.TryParse(number, out var installed)
+            && (Version > installed || (suffix >= 0 && Version == installed));
+    }
 
     /// <summary>Reads GitHub's answer. Null unless it has an installer from this project's own releases with a checksum to test it against.</summary>
     public static AppRelease? Parse(string json)

@@ -40,7 +40,7 @@
         </ListView>
         <ScrollViewer x:Name="SettingsScroller" Grid.Row="2" Grid.Column="1" Margin="0,24,0,0" VerticalScrollBarVisibility="Auto"
                       HorizontalScrollMode="Disabled" HorizontalScrollBarVisibility="Disabled" SizeChanged="OnScrollerSizeChanged" AutomationProperties.AutomationId="PageScroller">
-            <StackPanel x:Name="SettingsContent" Spacing="{StaticResource MelodaySpaceGroup}" MaxWidth="1040" HorizontalAlignment="Left" Padding="0,0,8,8" Background="Transparent">
+            <StackPanel x:Name="SettingsContent" Spacing="{StaticResource MelodaySpaceGroup}" MaxWidth="1040" HorizontalAlignment="Center" Padding="0,0,8,8" Background="Transparent">
 <StackPanel x:Name="BackgroundGroup" Style="{StaticResource MelodayGroupStyle}">
                 <TextBlock Text="Windows" Style="{StaticResource MelodayGroupHeaderText}" />
                 <Border Style="{StaticResource MelodayGroupListStyle}">

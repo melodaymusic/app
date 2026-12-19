@@ -168,9 +168,35 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
 
     public bool HasTrack => CurrentTrack is not null;
 
-    public bool StopAfterCurrent { get; set; }
+    private bool _stopAfterCurrent;
+    public bool StopAfterCurrent
+    {
+        get => _stopAfterCurrent;
+        set { if (_stopAfterCurrent == value) return; _stopAfterCurrent = value; RefreshMix(); }
+    }
 
-    public bool StayOnSong { get; set; }
+    private bool _stayOnSong;
+    public bool StayOnSong
+    {
+        get => _stayOnSong;
+        set { if (_stayOnSong == value) return; _stayOnSong = value; RefreshMix(); }
+    }
+
+    private bool CanAutoMix => _settings.Current.AutoMix && !StopAfterCurrent && !StayOnSong && Queue.Repeat != RepeatMode.One;
+    private int _mixGeneration;
+
+    public void RefreshMix()
+    {
+        _mixGeneration++;
+        _mixCts?.Cancel();
+        Mixer?.CancelMix();
+        _mixFor = null;
+        _mixPlan = null;
+        _plan = null;
+        _planFrom = _planTo = null;
+        Mixing = null;
+        if (CanAutoMix && CurrentTrack is { } track) _ = PlanNextAsync(track);
+    }
 
     public event EventHandler? StoppedOnSong;
 
@@ -479,6 +505,7 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
         _settings.Current.Repeat = value;
         _settings.Save();
         UpdateNavigationState();
+        RefreshMix();
     }
 
     partial void OnIsShuffledChanged(bool value)
@@ -848,8 +875,10 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
             if (pos >= plan.StartAt - _tick.Interval) _ = HandOverAsync(plan, plan.StartAt - pos);
             return;
         }
-        var fade = Crossfade.Length(_settings.Current.AutoMix ? Crossfade.DefaultSeconds : _settings.Current.CrossfadeSeconds);
-        if ((_settings.Current.Crossfade || _settings.Current.AutoMix) && Crossfade.ShouldStart(pos, Duration, fade))
+        // With insufficient analysis AutoMix plays the ending intact rather than inventing an eight-second overlap.
+        if (_settings.Current.AutoMix) return;
+        var fade = Crossfade.Length(_settings.Current.CrossfadeSeconds);
+        if (_settings.Current.Crossfade && Crossfade.ShouldStart(pos, Duration, fade))
             StartCrossfade(CrossfadeShape.Even(Duration - pos), TimeSpan.Zero);
     }
 
@@ -953,11 +982,12 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
 
     private async Task PlanNextAsync(Track track)
     {
+        var generation = ++_mixGeneration;
         _plan = null;
         _planFrom = _planTo = null;
-        if (!_settings.Current.AutoMix || NextTrack is not { } next || ContinuesAlbum(track, next)) return;
+        if (!CanAutoMix || NextTrack is not { } next || ContinuesAlbum(track, next)) return;
         var plan = await _transitions.PlanAsync(track, next);
-        if (!ReferenceEquals(CurrentTrack, track) || !ReferenceEquals(NextTrack, next)) return;
+        if (generation != _mixGeneration || !CanAutoMix || !ReferenceEquals(CurrentTrack, track) || !ReferenceEquals(NextTrack, next)) return;
         (_plan, _planFrom, _planTo) = (plan, track.RatingKey, next.RatingKey);
         if (plan is not null)
             _log.LogInformation("AutoMix: into {Next} at {At:0.0} s, overlapping {Fade:0.0} s (rising over {In:0.0} s, the last song easing from {Out:0.0} s), from {Start:0.0} s",
@@ -980,12 +1010,9 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
             var outLoudness = _transitions.LoudnessAsync(track);
             var inLoudness = _transitions.LoudnessAsync(next);
             await Task.WhenAll(outgoing, incoming, outLoudness, inLoudness);
-            if (cts.IsCancellationRequested || CurrentTrack?.RatingKey != track.RatingKey || NextTrack?.RatingKey != next.RatingKey) return;
-            var plan = outgoing.Result is { } a && incoming.Result is { } b
-                ? BeatMix.Plan(loudness, a, b, outLoudness.Result?.Vocals, inLoudness.Result?.Vocals, Position + MixLead,
-                    AutoMix.LiveEnd(outLoudness.Result, track.Duration, BeatMix.LiveDrop))
-                : null;
-            if (plan is null && loudness is not null) plan = BeatMix.Fallback(loudness);
+            if (cts.IsCancellationRequested || !CanAutoMix || !ReferenceEquals(CurrentTrack, track) || !ReferenceEquals(NextTrack, next)) return;
+            var plan = NaturalMix.Plan(loudness, outgoing.Result, incoming.Result, track.Duration, next.Duration,
+                outLoudness.Result?.Vocals, inLoudness.Result?.Vocals, Position + MixLead);
             if (plan is null) return;
             if (Position > plan.StartAt - MixLead + TimeSpan.FromSeconds(1)) return;
             if (NextSource(next, plan.IncomingStart) is not { } source || Mixer is not { } mixer) return;

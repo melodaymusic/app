@@ -92,7 +92,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string TransitionNote => TransitionIndex switch
     {
         1 => "",
-        2 => "Beat-aware transitions. Albums play without mixing.",
+        2 => "Plain blends around instrumental intros and outros, with gentle tempo matching. No effects. Albums play without mixing.",
         _ => "",
     };
     [ObservableProperty] public partial double CrossfadeSeconds { get; set; } = Core.Playback.Crossfade.DefaultSeconds;
@@ -778,6 +778,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _settings.Current.Crossfade = value == 1;
         _settings.Current.AutoMix = value == 2;
         _settings.Save();
+        App.Services.GetRequiredService<PlayerService>().RefreshMix();
     }
 
     partial void OnLyricsFallbackChanged(bool value)
