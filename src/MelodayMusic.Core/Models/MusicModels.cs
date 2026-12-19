@@ -121,6 +121,8 @@ public sealed class AudioMediaInfo
 
 public sealed class Track : MediaItem
 {
+    /// <summary>The Plex server that supplied this track. Older saved tracks may not have it.</summary>
+    public string? ServerId { get; set; }
     public override MediaKind Kind => MediaKind.Track;
     public string? Key { get; init; }
     public string? ArtistTitle { get; init; }

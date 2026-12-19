@@ -65,7 +65,7 @@ public sealed class SoundCalibration
 
 public sealed class SoundVocabulary
 {
-    public const string AssetHash = "B2758DF5451406E660C8713D2AC4689CE59871B80DD9FADE616A9EB6E944287D";
+    public const string AssetHash = "5226F1D135618607AAF7807E3E1D4B1A615B3AD65E48593504E6DEEB31D1CD29";
     public const int Dimensions = 512;
     private static readonly HashSet<string> Filler = new(StringComparer.Ordinal)
     {
@@ -75,6 +75,8 @@ public sealed class SoundVocabulary
         "feel", "feels", "feeling", "very", "really", "so", "too", "quite", "pretty", "super", "extra", "kind", "kinda", "sort", "sorta",
         "type", "bit", "little", "lil", "slightly", "somewhat", "mostly", "more", "lots", "lot", "just", "me", "my", "i", "im", "we", "our",
         "you", "your", "good", "great", "nice", "best", "favorite", "favourite", "play", "give", "want", "need", "put", "please",
+        // Praise says how much someone likes a song, not how it sounds, and CLAP reads some of it literally ("fire" as flames).
+        "amazing", "awesome", "incredible", "perfect", "excellent", "dope", "sick", "fire", "rad", "cool",
         "beat", "beats", "jam", "jams", "bop", "bops", "vocals", "vocal", "singing", "singer", "singers", "lyrics", "voice", "voices", "record",
         "records", "album", "albums", "genre", "style", "make", "makes", "get", "keep", "let", "lets", "us", "can", "could", "would", "should",
         "will", "find", "show", "search", "maybe", "all", "only", "also", "kinds", "types", "full", "totally", "has", "have", "was", "were",

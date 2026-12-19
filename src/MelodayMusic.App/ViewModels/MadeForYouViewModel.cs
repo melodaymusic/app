@@ -121,10 +121,14 @@ public sealed partial class MadeForYouViewModel : ViewModelBase
         Add("made.weekly", "Your Week", "What you can't stop playing, old favourites you haven't heard in a while, and songs you've never played. New every Monday",
             Take(_made.On(PlaylistShelf.Rotation), 3));
 
+        Add("made.birthday", "Your Stars and Years", "Your sign, the zodiac season and the years that shaped your music, from your birthday. New every Monday",
+            Take(_made.On(PlaylistShelf.Birthday), BirthdayPlaylists.Ids.Count));
+
         Add("made.artists", "More for You", "Built around the artists you play most",
             Take(artistMixes, 10));
 
-        var nowItems = Take(_made.On(nowShelf), 1);
+        var nowItems = Take(_made.On(PlaylistShelf.Weather), 1);
+        nowItems.AddRange(Take(_made.On(nowShelf), 1));
         nowItems.AddRange(WithShelf("context.time", niche.Where(m => string.Equals(m.Context, period, StringComparison.OrdinalIgnoreCase)), out var timeShelf));
         Add("made.now", timeShelf?.Title ?? (period is "Night" or "Late Night" ? "After Dark" : "Right Now"),
             timeShelf?.Subtitle ?? $"What Meloday has learned fits your {period.ToLowerInvariant()} listening", nowItems);

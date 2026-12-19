@@ -188,6 +188,22 @@ public class SoundVocabularyTests
         Assert.Equal("Mellow", Read("chilly vibes"));
         Assert.Equal("Pop", Read("k-pop"));
         Assert.Equal("Bass-Heavy · Not Vocal Chops", Read("bass heavy, no vocal chops"));
+        Assert.Equal("Dinner · Jazz", Read("elegant smoky dinner jazz"));
+        Assert.Equal("Sad · Dark", Read("bleak and haunted"));
+        Assert.Equal("Party · Not Playful", Read("lit party songs, not cheesy"));
+        Assert.Equal("Dreamy · Vocal Chops", Read("awesome dreamy sped up songs"));
+        Assert.Equal("Country · Folk", Read("southern rustic"));
+    }
+
+    [Fact]
+    public void Praise_alone_leaves_the_search_to_plex()
+    {
+        var vocabulary = SoundVocabulary.Load(Asset());
+        foreach (var praise in new[] { "fire", "awesome songs", "sick beats", "cool" })
+        {
+            var query = vocabulary.Query(praise);
+            Assert.True(query.IsEmpty && query.Unknown.Count == 0 && query.Spans.Count == 0, praise);
+        }
     }
 
     [Fact]

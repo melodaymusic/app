@@ -20,12 +20,13 @@ public sealed class SavedQueue
 public sealed class QueueStore
 {
     private readonly ILogger _log;
-    private readonly string _path = AppPaths.QueueState;
+    private readonly string _path;
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = false };
 
-    public QueueStore(ILogger<QueueStore> log)
+    public QueueStore(ILogger<QueueStore> log, string? path = null)
     {
         _log = log;
+        _path = path ?? AppPaths.QueueState;
     }
 
     public SavedQueue? Load()
@@ -34,12 +35,18 @@ public sealed class QueueStore
         {
             if (!File.Exists(_path)) return null;
             var saved = JsonSerializer.Deserialize<SavedQueue>(File.ReadAllText(_path), Options);
+            if (saved is not null)
+            {
+                saved.Items = saved.Items?.OfType<Track>().ToList() ?? [];
+                saved.OriginalOrder = saved.OriginalOrder?.OfType<Track>().ToList() ?? [];
+            }
             if (saved?.LiveStation is { StationKind: StationKind.Flagship })
                 saved.LiveStation = MelodayMusic.Core.Radio.StationBrand.For(StationKind.Flagship)!.ToStation();
             return saved;
         }
-        catch (Exception ex) when (ex is JsonException or IOException or NotSupportedException)
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException or NotSupportedException)
         {
+            FileRecovery.Preserve(_path);
             _log.LogWarning(ex, "Saved queue could not be read");
             return null;
         }

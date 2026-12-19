@@ -192,7 +192,11 @@ public sealed class KeptOnPlexService : IDisposable
             // Every kept list goes to Plex with the cover Meloday draws for it, so it looks the same in other Plex apps.
             var cover = await CoverAsync(item).ConfigureAwait(false);
             if (cover is null) _log.LogInformation("Kept on Plex: {Title} has no cover to send", entry.Title);
-            var key = await PlexPlaylistSync.SyncAsync(client, entry.PlexKey, entry.Title, description, tracks, cover).ConfigureAwait(false);
+            var key = await PlexPlaylistSync.SyncAsync(client, entry.PlexKey, entry.Title, description, tracks, cover, created: key =>
+            {
+                lock (_entries) entry.PlexKey = key;
+                Save();
+            }).ConfigureAwait(false);
             lock (_entries)
             {
                 entry.PlexKey = key ?? entry.PlexKey;

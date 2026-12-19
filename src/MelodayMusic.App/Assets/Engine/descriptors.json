@@ -1,13 +1,13 @@
 {
   "format": 1,
-  "revision": "clap-music-text-069e323e-2511a6fd",
+  "revision": "clap-music-text-069e323e-b9d16810",
   "dimensions": 512,
   "scale": 30,
   "vectorEncoding": "base64 float32 little-endian, L2-normalised",
   "textModelSha256": "069e323e309284ae9aca6587b884afcd38f943fa1cba260823f4673b18f09a26",
   "tokenizerSha256": "2bb1a22cfbe25b8e5a232b7fc4d7fc5073923b45724a5f813b00811bb6620f66",
   "checkpointSha256": "fae3e9c087f2909c28a09dc31c8dfcdacbc42ba44c70e972b58c1bd1caf6dedd",
-  "vocabularySha256": "2511a6fd6167b4679f4e9f87c22ce5234d83cff1fbbe25c9229bc70564c93f78",
+  "vocabularySha256": "b9d1681009c9713009ec9b824e4036155fa69e1a85334b4da50fc0bb0e603289",
   "categories": [
     {
       "id": "mood",
@@ -37,7 +37,9 @@
             "good mood",
             "carefree",
             "sunny side",
-            "happiness"
+            "happiness",
+            "wholesome",
+            "heartwarming"
           ],
           "prompts": [
             "happy music",
@@ -70,7 +72,15 @@
             "downer",
             "blue",
             "heavy hearted",
-            "sad songs"
+            "sad songs",
+            "bleak",
+            "dreary",
+            "miserable",
+            "hopeless",
+            "tragic",
+            "tearful",
+            "painful",
+            "devastating"
           ],
           "prompts": [
             "sad music",
@@ -88,7 +98,8 @@
             "reflective",
             "introspective",
             "contemplative",
-            "melancholia"
+            "melancholia",
+            "thoughtful"
           ],
           "prompts": [
             "melancholy music",
@@ -115,7 +126,11 @@
             "sparkling",
             "shimmering",
             "shiny",
-            "crisp"
+            "crisp",
+            "radiant",
+            "glowing",
+            "glittery",
+            "fizzy"
           ],
           "prompts": [
             "uplifting music",
@@ -148,7 +163,10 @@
             "walking down the aisle",
             "reception",
             "bride",
-            "wedding party"
+            "wedding party",
+            "flirty",
+            "sappy",
+            "mushy"
           ],
           "prompts": [
             "romantic music",
@@ -177,7 +195,13 @@
             "airy",
             "weightless",
             "breathy pads",
-            "feathery"
+            "feathery",
+            "angelic",
+            "misty",
+            "foggy",
+            "drifting",
+            "wavy",
+            "aesthetic"
           ],
           "prompts": [
             "dreamy music",
@@ -206,7 +230,9 @@
             "halloween",
             "spooky season",
             "trick or treat",
-            "haunted house"
+            "haunted house",
+            "haunted",
+            "witchy"
           ],
           "prompts": [
             "dark music",
@@ -235,7 +261,8 @@
             "grimy",
             "dirty",
             "filthy",
-            "scuzzy"
+            "scuzzy",
+            "raucous"
           ],
           "prompts": [
             "aggressive music",
@@ -258,7 +285,9 @@
             "comforting",
             "peace",
             "calming",
-            "serenity"
+            "serenity",
+            "idyllic",
+            "pastoral"
           ],
           "prompts": [
             "peaceful music",
@@ -283,7 +312,11 @@
             "zany",
             "wacky",
             "childlike",
-            "fun loving"
+            "fun loving",
+            "campy",
+            "cheesy",
+            "corny",
+            "kitschy"
           ],
           "prompts": [
             "playful music",
@@ -365,7 +398,8 @@
             "uneasy",
             "unsettling",
             "nail biting",
-            "stressful"
+            "stressful",
+            "restless"
           ],
           "prompts": [
             "tense music",
@@ -386,7 +420,8 @@
             "intrigue",
             "intriguing",
             "magical",
-            "mystic"
+            "mystic",
+            "sneaky"
           ],
           "prompts": [
             "mysterious music",
@@ -448,7 +483,10 @@
             "sexual",
             "lustful",
             "bedroom",
-            "baby making"
+            "baby making",
+            "slinky",
+            "sleazy",
+            "horny"
           ],
           "prompts": [
             "sensual music",
@@ -466,7 +504,9 @@
             "smoldering",
             "smouldering",
             "simmering",
-            "dark and moody"
+            "dark and moody",
+            "tormented",
+            "sulky"
           ],
           "prompts": [
             "brooding music",
@@ -494,7 +534,11 @@
             "warm",
             "warmth",
             "analog warmth",
-            "toasty"
+            "toasty",
+            "pleasant",
+            "silky",
+            "velvety",
+            "buttery"
           ],
           "prompts": [
             "mellow music",
@@ -517,7 +561,10 @@
             "grand",
             "champion",
             "winning",
-            "triumph"
+            "triumph",
+            "regal",
+            "royal",
+            "grandiose"
           ],
           "prompts": [
             "triumphant music",
@@ -558,7 +605,12 @@
             "flex",
             "bravado",
             "assertive",
-            "confidence"
+            "confidence",
+            "proud",
+            "strong",
+            "tough",
+            "defiant",
+            "bossy"
           ],
           "prompts": [
             "confident music",
@@ -605,7 +657,8 @@
             "very quiet",
             "barely there",
             "calmest",
-            "softest"
+            "softest",
+            "fragile"
           ],
           "prompts": [
             "very calm, quiet and still music",
@@ -630,7 +683,9 @@
             "slow paced",
             "slow burn",
             "lazy",
-            "slowcore"
+            "slowcore",
+            "sluggish",
+            "downbeat"
           ],
           "prompts": [
             "relaxed, laid-back music",
@@ -695,7 +750,10 @@
             "chores",
             "tidying",
             "housework",
-            "cleaning day"
+            "cleaning day",
+            "speedy",
+            "rapid",
+            "jumpy"
           ],
           "prompts": [
             "energetic, upbeat music",
@@ -722,7 +780,12 @@
             "insane",
             "crazy",
             "maximum energy",
-            "thrashing"
+            "thrashing",
+            "unhinged",
+            "manic",
+            "feral",
+            "fiery",
+            "overwhelming"
           ],
           "prompts": [
             "intense, loud and powerful music",
@@ -786,7 +849,19 @@
             "glossy",
             "clean production",
             "radio ready",
-            "well produced"
+            "well produced",
+            "popular",
+            "trendy",
+            "viral",
+            "hooky",
+            "memorable",
+            "infectious",
+            "addictive",
+            "sugary",
+            "saccharine",
+            "sleek",
+            "stylish",
+            "glamorous"
           ],
           "prompts": [
             "pop music",
@@ -806,7 +881,11 @@
             "boombap",
             "90s hip hop",
             "old school hip hop",
-            "golden age hip hop"
+            "golden age hip hop",
+            "urban",
+            "street",
+            "hood",
+            "gangster"
           ],
           "prompts": [
             "hip hop music",
@@ -842,7 +921,9 @@
             "jump blues",
             "smooth jazz",
             "smooth jazz music",
-            "quiet storm"
+            "quiet storm",
+            "smoky",
+            "smokey"
           ],
           "prompts": [
             "jazz music",
@@ -901,7 +982,9 @@
             "big room",
             "festival edm",
             "big room house",
-            "mainstage"
+            "mainstage",
+            "digital",
+            "futuristic"
           ],
           "prompts": [
             "electronic music",
@@ -1069,7 +1152,9 @@
             "shanties",
             "folk music",
             "traditional folk",
-            "folksy"
+            "folksy",
+            "rustic",
+            "earthy"
           ],
           "prompts": [
             "folk music",
@@ -1090,7 +1175,9 @@
             "nashville",
             "twang",
             "twangy",
-            "bro country"
+            "bro country",
+            "southern",
+            "rural"
           ],
           "prompts": [
             "country music",
@@ -1112,7 +1199,9 @@
             "doom metal",
             "headbang",
             "headbanging",
-            "nu metal"
+            "nu metal",
+            "sludgy",
+            "sludge"
           ],
           "prompts": [
             "heavy metal music",
@@ -1129,7 +1218,9 @@
             "hardcore",
             "hardcore punk",
             "skate punk",
-            "punky"
+            "punky",
+            "rebel",
+            "rebellious"
           ],
           "prompts": [
             "punk music",
@@ -1208,7 +1299,8 @@
             "groove",
             "grooves",
             "in the pocket",
-            "groovin"
+            "groovin",
+            "syncopated"
           ],
           "prompts": [
             "funk music",
@@ -1261,7 +1353,11 @@
             "hymn",
             "church",
             "praise and worship",
-            "gospel music"
+            "gospel music",
+            "holy",
+            "sacred",
+            "religious",
+            "spiritual"
           ],
           "prompts": [
             "gospel music",
@@ -1285,7 +1381,10 @@
             "show tunes",
             "musical theatre",
             "musical theater",
-            "broadway"
+            "broadway",
+            "dramatic",
+            "theatrical",
+            "sweeping"
           ],
           "prompts": [
             "film soundtrack music",
@@ -1337,7 +1436,8 @@
             "songwriter",
             "coffeehouse",
             "coffee house",
-            "storyteller"
+            "storyteller",
+            "confessional"
           ],
           "prompts": [
             "singer-songwriter music",
@@ -1503,7 +1603,11 @@
             "psych rock",
             "psychedelic rock",
             "psychedelia",
-            "trippy"
+            "trippy",
+            "surreal",
+            "stoned",
+            "stoner",
+            "druggy"
           ],
           "prompts": [
             "1960s psychedelic rock",
@@ -1608,7 +1712,9 @@
           "aliases": [
             "industrial rock",
             "industrial metal",
-            "ebm"
+            "ebm",
+            "mechanical",
+            "metallic"
           ],
           "prompts": [
             "industrial music",
@@ -1671,7 +1777,8 @@
           "label": "Electro",
           "aliases": [
             "electro funk",
-            "electroclash"
+            "electroclash",
+            "robotic"
           ],
           "prompts": [
             "electro house with gritty synths",
@@ -1808,7 +1915,9 @@
           "aliases": [
             "prog",
             "progressive rock",
-            "prog metal"
+            "prog metal",
+            "technical",
+            "complex"
           ],
           "prompts": [
             "progressive rock music",
@@ -1983,7 +2092,8 @@
             "vintage",
             "oldies",
             "golden oldies",
-            "oldie"
+            "oldie",
+            "old"
           ],
           "prompts": [
             "music from the 1960s",
@@ -2101,7 +2211,8 @@
             "feedback",
             "wall of sound",
             "abrasive",
-            "cacophonous"
+            "cacophonous",
+            "crunchy"
           ],
           "prompts": [
             "music with distorted guitar",
@@ -2390,7 +2501,10 @@
             "djembe",
             "timbales",
             "handclaps",
-            "hand claps"
+            "hand claps",
+            "percussive",
+            "tribal",
+            "primal"
           ],
           "prompts": [
             "music with hand percussion",
@@ -2706,7 +2820,8 @@
             "a cappella",
             "acapella",
             "acappella",
-            "barbershop"
+            "barbershop",
+            "harmonic"
           ],
           "prompts": [
             "vocal harmonies",
@@ -2764,7 +2879,8 @@
             "shouted",
             "yelling",
             "death growl",
-            "guttural"
+            "guttural",
+            "shouty"
           ],
           "prompts": [
             "a metal singer screaming",
@@ -2804,7 +2920,9 @@
             "vocal samples",
             "pitched vocals",
             "chipmunk vocals",
-            "sped up vocals"
+            "sped up vocals",
+            "sped up",
+            "nightcore"
           ],
           "prompts": [
             "chopped and pitched vocal samples",
@@ -2830,7 +2948,10 @@
             "thumping",
             "bass boosted",
             "low end",
-            "subwoofer"
+            "subwoofer",
+            "thick",
+            "fat",
+            "phat"
           ],
           "prompts": [
             "bass-heavy music with deep booming bass",
@@ -2853,7 +2974,9 @@
             "outer space",
             "galactic",
             "astral",
-            "interstellar"
+            "interstellar",
+            "alien",
+            "spaced out"
           ],
           "prompts": [
             "hypnotic music",
@@ -2871,7 +2994,9 @@
             "stripped back",
             "stripped down",
             "barebones",
-            "skeletal"
+            "skeletal",
+            "simple",
+            "bare"
           ],
           "prompts": [
             "minimal music",
@@ -2885,7 +3010,8 @@
           "aliases": [
             "acoustic version",
             "stripped",
-            "acoustic session"
+            "acoustic session",
+            "organic"
           ],
           "prompts": [
             "an unplugged acoustic performance",
@@ -2916,7 +3042,10 @@
             "hard hitting drums",
             "snappy",
             "knocking",
-            "slaps"
+            "slaps",
+            "tight",
+            "chunky",
+            "slapping"
           ],
           "prompts": [
             "punchy music",
@@ -2986,7 +3115,8 @@
             "after dark",
             "night owl",
             "evening",
-            "tonight"
+            "tonight",
+            "sleepless"
           ],
           "prompts": [
             "music for late at night",
@@ -3042,7 +3172,13 @@
             "get together",
             "block party",
             "birthday",
-            "birthday party"
+            "birthday party",
+            "lit",
+            "banging",
+            "bangin",
+            "drunk",
+            "tipsy",
+            "boozy"
           ],
           "prompts": [
             "music for a party",
@@ -3188,7 +3324,8 @@
             "dozing",
             "drift off",
             "bed",
-            "sleep music"
+            "sleep music",
+            "drowsy"
           ],
           "prompts": [
             "music for falling asleep",
@@ -3238,7 +3375,10 @@
             "bbq",
             "barbecue",
             "cookout",
-            "sunkissed"
+            "sunkissed",
+            "humid",
+            "sunlit",
+            "sunshiny"
           ],
           "prompts": [
             "music for a sunny summer day",
@@ -3314,7 +3454,14 @@
             "cocktail",
             "cocktail party",
             "supper",
-            "lounge"
+            "lounge",
+            "elegant",
+            "classy",
+            "sophisticated",
+            "fancy",
+            "chic",
+            "luxurious",
+            "lavish"
           ],
           "prompts": [
             "music for a dinner party",
@@ -3372,7 +3519,8 @@
             "sound bath",
             "reiki",
             "zen",
-            "namaste"
+            "namaste",
+            "meditative"
           ],
           "prompts": [
             "music for meditation and yoga",
@@ -3439,7 +3587,8 @@
             "carols",
             "christmas carols",
             "jingle bells",
-            "sleigh bells"
+            "sleigh bells",
+            "festive"
           ],
           "prompts": [
             "a christmas song with sleigh bells",

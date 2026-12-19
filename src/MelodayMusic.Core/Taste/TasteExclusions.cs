@@ -41,6 +41,7 @@ public sealed class TasteExclusions
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
+            FileRecovery.Preserve(path);
             _state = new State();
         }
     }

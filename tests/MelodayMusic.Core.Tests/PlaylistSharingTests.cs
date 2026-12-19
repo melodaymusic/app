@@ -90,11 +90,153 @@ public class PlaylistSharingTests
         Assert.Equal(new PlaylistEntry("Song", "Band", "LP", TimeSpan.FromSeconds(215)), Assert.Single(apple.Songs));
     }
 
+    [Fact]
+    public void Songs_copied_off_a_streaming_page_are_understood()
+    {
+        // Deezer, with the cookie notice and page header caught in the selection.
+        var deezer = PlaylistFile.Parse("""
+
+            Advertising, Marketing, Personalised advertising and content
+            Refuse
+            Accept
+            Top Worldwide
+            Deezer Charts
+            100 tracks
+            TRACK
+            ARTIST
+
+
+            1. All I Want for Christmas Is You
+            Mariah Carey
+            04:01
+
+
+            2. Christmas Eve / Sarajevo 12/24 (Instrumental)
+            Trans-Siberian Orchestra
+            03:25
+
+
+            3. Santa, Can’t You Hear Me
+            Kelly Clarkson, Ariana Grande
+            04:02
+
+            Live the music with Deezer
+            Create a free account
+            """);
+        Assert.Equal([
+            new PlaylistEntry("All I Want for Christmas Is You", "Mariah Carey", Length: TimeSpan.FromSeconds(241)),
+            new PlaylistEntry("Christmas Eve / Sarajevo 12/24 (Instrumental)", "Trans-Siberian Orchestra", Length: TimeSpan.FromSeconds(205)),
+            new PlaylistEntry("Santa, Can’t You Hear Me", "Kelly Clarkson, Ariana Grande", Length: TimeSpan.FromSeconds(242)),
+        ], deezer.Songs);
+
+        // Apple Music on the web, with its preview buttons.
+        var apple = PlaylistFile.Parse("Today’s Hits\n\t\nSong\n\t\nArtist\n\tTime\n\t\nHousewife\n\t\nTate McRae\n\t\nPREVIEW\n3:28\n\t\nNicole Kidman \n\t\nADÉLA\n\t\nPREVIEW\n3:01\n\t\n1979\n\t\nThe Smashing Pumpkins\n\t\nPREVIEW\n4:25\n");
+        Assert.Equal([("Housewife", "Tate McRae"), ("Nicole Kidman", "ADÉLA"), ("1979", "The Smashing Pumpkins")], apple.Songs.Select(s => (s.Title, s.Artist!)));
+
+        // Numbered rows with an album, an explicit badge and the date each song was added.
+        var numbered = PlaylistFile.Parse("""
+            #
+            Title
+            Album
+            Date added
+            1
+            Stop The Wedding!
+            Ashe
+            Stop The Wedding!
+            Dec 5, 2026
+            3:18
+            2
+            22
+            E
+            Taylor Swift
+            Red
+            3 days ago
+            3:52
+            3
+            Clean
+            Taylor Swift
+            1989
+            Dec 1, 2026
+            4:31
+            """);
+        Assert.Equal([
+            new PlaylistEntry("Stop The Wedding!", "Ashe", "Stop The Wedding!", TimeSpan.FromSeconds(198)),
+            new PlaylistEntry("22", "Taylor Swift", "Red", TimeSpan.FromSeconds(232)),
+            new PlaylistEntry("Clean", "Taylor Swift", "1989", TimeSpan.FromSeconds(271)),
+        ], numbered.Songs);
+
+        var dotted = PlaylistFile.Parse("Song One\nBand • Album\n1.2M plays\n3:00\nSong Two\nOther Band • Record\n12K plays\n1:02:03\n");
+        Assert.Equal(new PlaylistEntry("Song Two", "Other Band", "Record", new TimeSpan(1, 2, 3)), dotted.Songs[1]);
+    }
+
+    [Fact]
+    public void Rows_copied_out_of_a_music_app_are_understood()
+    {
+        var rows = PlaylistFile.Parse("1\tParanoid Android\t6:23\tRadiohead\tOK Computer\n2\tKarma Police\t4:21\tRadiohead\tOK Computer\n");
+        Assert.Equal(new PlaylistEntry("Paranoid Android", "Radiohead", "OK Computer", TimeSpan.FromSeconds(383), EitherWay: true), rows.Songs[0]);
+        Assert.Equal(2, rows.Songs.Count);
+    }
+
+    [Theory]
+    [InlineData("https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC\nhttps://open.spotify.com/track/7GhIk7Il098yCjg4BQjzvb?si=1\n", "Spotify")]
+    [InlineData("spotify:track:4uLU6hMCjMI75M1A2tKUQC", "Spotify")]
+    [InlineData("https://music.apple.com/us/playlist/todays-hits/pl.f4d106fed2bd41149aaacabb233eb5eb", "Apple Music")]
+    [InlineData("https://music.youtube.com/playlist?list=PL123", "YouTube")]
+    public void Pasted_links_say_where_they_came_from(string text, string service)
+    {
+        var read = PlaylistFile.Parse(text);
+        Assert.Empty(read.Songs);
+        Assert.Equal(service, read.LinksFrom);
+    }
+
+    private const string AppleLibrary = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+          <key>Major Version</key><integer>1</integer>
+          <key>Tracks</key><dict>
+            <key>101</key><dict><key>Track ID</key><integer>101</integer><key>Name</key><string>Jóga</string><key>Artist</key><string>Björk</string><key>Album</key><string>Homogenic</string><key>Total Time</key><integer>305000</integer></dict>
+            <key>102</key><dict><key>Track ID</key><integer>102</integer><key>Name</key><string>Hyperballad</string><key>Album Artist</key><string>Björk</string><key>Album</key><string>Post</string></dict>
+            <key>103</key><dict><key>Track ID</key><integer>103</integer><key>Name</key><string>An Episode</string><key>Podcast</key><true/></dict>
+          </dict>
+          <key>Playlists</key><array>
+            <dict><key>Name</key><string>Library</string><key>Master</key><true/><key>Playlist Items</key><array><dict><key>Track ID</key><integer>101</integer></dict></array></dict>
+            <dict><key>Name</key><string>Music</string><key>Distinguished Kind</key><integer>4</integer><key>Playlist Items</key><array><dict><key>Track ID</key><integer>101</integer></dict></array></dict>
+            <dict><key>Name</key><string>Iceland</string><key>Playlist Items</key><array>
+              <dict><key>Track ID</key><integer>102</integer></dict><dict><key>Track ID</key><integer>103</integer></dict><dict><key>Track ID</key><integer>101</integer></dict>
+            </array></dict>
+            <dict><key>Name</key><string>Empty One</string></dict>
+            <dict><key>Name</key><string>Night</string><key>Playlist Items</key><array><dict><key>Track ID</key><integer>101</integer></dict></array></dict>
+          </array>
+        </dict></plist>
+        """;
+
+    [Fact]
+    public void Apple_Music_exports_are_understood()
+    {
+        var all = PlaylistFile.ReadAll("Library.xml", Encoding.UTF8.GetBytes(AppleLibrary));
+        Assert.Equal(["Iceland", "Night"], all.Select(p => p.Name));
+        Assert.Equal([
+            new PlaylistEntry("Hyperballad", "Björk", "Post"),
+            new PlaylistEntry("Jóga", "Björk", "Homogenic", TimeSpan.FromSeconds(305)),
+        ], all[0].Songs);
+
+        // Its text export is UTF-16, with or without the mark that says so.
+        var text = "Name\tArtist\tAlbum\tTime\r\nJóga\tBjörk\tHomogenic\t305\r\n";
+        foreach (var bytes in new[] { Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(text)).ToArray(), Encoding.Unicode.GetBytes(text) })
+        {
+            var read = PlaylistFile.Read("Iceland.txt", bytes);
+            Assert.Equal("Iceland", read.Name);
+            Assert.Equal(new PlaylistEntry("Jóga", "Björk", "Homogenic", TimeSpan.FromSeconds(305)), Assert.Single(read.Songs));
+        }
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("<html><body>Not a playlist</body></html>")]
     [InlineData("<playlist")]
     [InlineData("#EXTM3U\n")]
+    [InlineData("<plist><dict></dict></plist>")]
     public void Files_without_songs_come_back_empty(string text) => Assert.Empty(PlaylistFile.Parse(text).Songs);
 
     [Fact]
@@ -162,6 +304,15 @@ public class PlaylistSharingTests
         var match = matcher.Match([new("Two", "B"), new("Three", "C"), new("One", "A"), new("Two (Remastered)", "B")]);
         Assert.Equal(["2", "1"], match.Found.Select(t => t.RatingKey));
         Assert.Equal("Three", Assert.Single(match.Missing).Title);
+    }
+
+    [Fact]
+    public void Live_venues_are_not_silently_substituted_and_a_bare_live_title_cannot_choose_between_them()
+    {
+        var matcher = new LibraryMatcher([T("paris", "Song (Live in Paris)", "Band"), T("london", "Song (Live in London)", "Band")]);
+        Assert.Equal("paris", Key(matcher, "Song - Live in Paris", "Band"));
+        Assert.Null(Key(matcher, "Song (Live in Rome)", "Band"));
+        Assert.Null(Key(matcher, "Song (Live)", "Band"));
     }
 
     [Fact]

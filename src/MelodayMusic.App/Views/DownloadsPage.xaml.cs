@@ -18,7 +18,7 @@ public sealed partial class DownloadsPage : Page
         InitializeComponent();
         TrackListBehavior.SetRemoveCommand(List, new RelayCommand<object?>(item =>
         {
-            if (TrackListBehavior.ExtractTrack(item) is { } track) _ = _downloads.RemoveAsync([track.RatingKey]);
+            if (TrackListBehavior.ExtractTrack(item) is { } track) _ = _downloads.RemoveAsync([track]);
         }));
     }
 

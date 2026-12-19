@@ -12,5 +12,10 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\MelodayMusic.Core\MelodayMusic.Core.csproj" />
+    <Compile Include="..\..\src\MelodayMusic.App\Services\WeatherService.cs" Link="AppServices\WeatherService.cs" />
+    <Compile Include="..\..\src\MelodayMusic.App\Services\RoutingEngine.cs" Link="AppServices\RoutingEngine.cs" />
+    <Compile Include="..\..\src\MelodayMusic.App\Services\IPlaybackEngine.cs" Link="AppServices\IPlaybackEngine.cs" />
+    <Compile Include="..\..\src\MelodayMusic.App\Services\QueueStore.cs" Link="AppServices\QueueStore.cs" />
+    <Compile Include="..\..\src\MelodayMusic.App\Services\Dislikes.cs" Link="AppServices\Dislikes.cs" />
   </ItemGroup>
 </Project>

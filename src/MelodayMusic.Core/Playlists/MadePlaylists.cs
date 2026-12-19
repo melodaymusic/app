@@ -15,6 +15,8 @@ public enum PlaylistShelf
     Moment,
     Genre,
     Rotation,
+    Birthday,
+    Weather,
 }
 
 public sealed record PlaylistRecipe(string Id, string Title, string Description, IReadOnlyList<(string Word, double Weight)> Wants,
@@ -205,7 +207,9 @@ public static class MadePlaylists
     public static PlaylistRecipe? RecipeOf(string? ratingKey) =>
         IsKey(ratingKey) ? Recipes.FirstOrDefault(r => r.Id == ratingKey![KeyPrefix.Length..])
             ?? Rotations.Recipes.FirstOrDefault(r => r.Id == ratingKey![KeyPrefix.Length..])
-            ?? GenreEssentials.RecipeOf(ratingKey![KeyPrefix.Length..]) : null;
+            ?? GenreEssentials.RecipeOf(ratingKey![KeyPrefix.Length..])
+            ?? BirthdayPlaylists.RecipeOf(ratingKey![KeyPrefix.Length..])
+            ?? Weather.WeatherPlaylists.RecipeOf(ratingKey![KeyPrefix.Length..]) : null;
 
     public static DateOnly WeekOf(DateTimeOffset now)
     {
@@ -247,8 +251,11 @@ public static class MadePlaylists
         return measured.OrderBy(m => m.Worst).Take(PoolSize).OrderByDescending(m => m.Fit).Select(m => (byKey[m.Key], m.Fit)).ToList();
     }
 
+    /// <summary>How much your taste counts next to how well a song fits the playlist, which is scaled from 0 to 1.</summary>
+    public const double TasteWeight = 0.8;
+
     public static IReadOnlyList<T> Pick<T>(IReadOnlyList<(PlaylistCandidate<T> Candidate, double Fit)> pool, Func<T, double> taste, int seed,
-        int length = Length)
+        int length = Length, double tasteWeight = TasteWeight)
     {
         if (pool.Count < Smallest) return [];
         var random = new Random(seed);
@@ -256,7 +263,7 @@ public static class MadePlaylists
         var bottom = pool.Min(p => p.Fit);
         var span = Math.Max(1e-6, top - bottom);
         var ranked = pool
-            .Select(p => (p.Candidate, Score: (p.Fit - bottom) / span + 0.8 * taste(p.Candidate.Item) + 0.3 * random.NextDouble()))
+            .Select(p => (p.Candidate, Score: (p.Fit - bottom) / span + tasteWeight * taste(p.Candidate.Item) + 0.3 * random.NextDouble()))
             .OrderByDescending(p => p.Score)
             .ToList();
 
@@ -297,6 +304,8 @@ public static class MadePlaylists
         PlaylistShelf.Energy => 1,
         PlaylistShelf.Genre => 3,
         PlaylistShelf.Rotation => 4,
+        PlaylistShelf.Birthday => 5,
+        PlaylistShelf.Weather => 6,
         _ => 2,
     };
 

@@ -57,6 +57,7 @@ public sealed class Dislikes
     private readonly ILogger<Dislikes> _log;
     private Task<DislikedSet>? _load;
     private DateTime _loadedAt;
+    private string? _scope;
 
     private readonly Core.Meloday.DupeStore _dupes;
 
@@ -70,8 +71,10 @@ public sealed class Dislikes
 
     public Task<DislikedSet> GetAsync()
     {
-        if (_load is null || DateTime.UtcNow - _loadedAt > Lifetime || _load.IsFaulted)
+        var scope = $"{_session.Server?.MachineIdentifier}|{_session.Section?.Key}";
+        if (_scope != scope || _load is null || DateTime.UtcNow - _loadedAt > Lifetime || _load.IsFaulted)
         {
+            _scope = scope;
             _loadedAt = DateTime.UtcNow;
             _load = LoadAsync();
         }
@@ -86,14 +89,14 @@ public sealed class Dislikes
         KeyValuePair<string, string?>[] low = [new("userRating<<", "3"), new("userRating>>", "0")];
         try
         {
-            var tracks = client.GetTracksAsync(section.Key, 0, 2000, "titleSort", default, low);
-            var albums = client.GetAlbumsAsync(section.Key, 0, 2000, "titleSort", default, low);
-            var artists = client.GetArtistsAsync(section.Key, 0, 2000, "titleSort", default, low);
+            var tracks = Paging.AllAsync((start, size) => client.GetTracksAsync(section.Key, start, size, "titleSort", default, low), 2000);
+            var albums = Paging.AllAsync((start, size) => client.GetAlbumsAsync(section.Key, start, size, "titleSort", default, low), 2000);
+            var artists = Paging.AllAsync((start, size) => client.GetArtistsAsync(section.Key, start, size, "titleSort", default, low), 2000);
             await Task.WhenAll(tracks, albums, artists).ConfigureAwait(false);
             return new DislikedSet(
-                tracks.Result.Items.Select(t => t.RatingKey),
-                albums.Result.Items.Select(a => a.RatingKey),
-                artists.Result.Items.Select(a => a.RatingKey),
+                tracks.Result.Select(t => t.RatingKey),
+                albums.Result.Select(a => a.RatingKey),
+                artists.Result.Select(a => a.RatingKey),
                 _mutes, client.Server.MachineIdentifier, _dupes);
         }
         catch (PlexException ex)

@@ -50,4 +50,6 @@ public static class AppPaths
     public static string OpenAiKey => Path.Combine(Shared, "openai.bin");
     public static string Meloday => Path.Combine(Root, "meloday");
     public static string MelodayDupes => Path.Combine(Root, "meloday", "dupes.json");
+    public static string Birthday => Path.Combine(Root, "birthday.bin");
+    public static string Location => Path.Combine(Root, "location.bin");
 }

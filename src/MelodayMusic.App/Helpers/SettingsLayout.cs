@@ -62,7 +62,7 @@ public static class SettingsLayout
 
         private static bool HasAction(FrameworkElement element) => element switch
         {
-            Button or ToggleSwitch or ComboBox or Slider or NumberBox or TextBox or PasswordBox or CheckBox => true,
+            Button or ToggleSwitch or ComboBox or Slider or NumberBox or TextBox or PasswordBox or CheckBox or CalendarDatePicker or AutoSuggestBox => true,
             Panel panel => panel.Children.OfType<FrameworkElement>().Any(HasAction),
             Border border when border.Child is FrameworkElement child => HasAction(child),
             _ => false

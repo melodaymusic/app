@@ -27,6 +27,7 @@ foreach ($file in "msvcp140.dll", "msvcp140_1.dll", "vcruntime140.dll", "vcrunti
     Copy-Item -LiteralPath (Join-Path $crt.FullName $file) -Destination $publish -Force
 }
 Write-Host "Bundled the Visual C++ runtime from $($crt.Parent.Parent.Name)"
+& (Join-Path $PSScriptRoot 'verify-publish.ps1') -PublishPath $publish -LoadNative
 
 $iscc = @(
     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.100.1
 
 New
 - Design your own playlist covers. Choose Design Cover from a playlist's or collection's menu and pick a colour, a gradient, one of your photos, an artist's photo or backdrop, or a grid of album covers or artist photos for the background. The name and label sit where they do on Meloday's own covers, edge bars included, so you can match them or go your own way with five typefaces, any size and three positions. Then add graphics from 88 music, mood, weather and everyday icons that you can drag, resize, turn, fill and colour. Every colour comes from the Meloday palette. The cover goes to Plex, so every Plex app shows it, and Meloday remembers the design so you can change it later.

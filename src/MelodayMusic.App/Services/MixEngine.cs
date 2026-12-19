@@ -123,17 +123,19 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
 
     public async Task<bool> OpenAsync(Uri source, TimeSpan startPosition, bool autoPlay, CancellationToken ct, CrossfadeShape? crossfade = null, double level = 1)
     {
+        if (ct.IsCancellationRequested) return false;
         EnsureOutput();
         var crossfading = crossfade is { Overlap.Ticks: > 0 } && _playing && _current is { Ended: false };
         if (!crossfading) SetState(EngineState.Opening);
         var deck = await Deck.OpenAsync(source, startPosition, _rate, level, _log, ct);
         if (deck is null)
         {
-            if (!crossfading) SetState(EngineState.Failed);
+            if (!crossfading && !ct.IsCancellationRequested) SetState(EngineState.Failed);
             return false;
         }
         lock (_gate)
         {
+            if (ct.IsCancellationRequested) { deck.Dispose(); return false; }
             CancelScheduledLocked();
             if (!_handedOver) UndoMixLocked("called off: another song was opened");
             else if (_mix is not null) LogMixEnd("cut short: another song was opened");
@@ -783,9 +785,10 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
 
         public static async Task<Deck?> OpenAsync(Uri source, TimeSpan start, int rate, double level, ILogger log, CancellationToken ct)
         {
+            Deck? deck = null;
             try
             {
-                var deck = await Task.Run(() =>
+                deck = await Task.Run(() =>
                 {
                     MediaFoundationApi.Startup();
                     var reader = new MediaFoundationReader(source.IsFile ? source.LocalPath : source.ToString(),
@@ -796,17 +799,21 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
                     deck.Voice.Reset(start.TotalSeconds);
                     return deck;
                 }, ct);
+                ct.ThrowIfCancellationRequested();
                 deck.StartDecoding();
                 for (var i = 0; i < 200 && !deck.HasStarted; i++) await Task.Delay(15, ct);
+                ct.ThrowIfCancellationRequested();
                 return deck;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                deck?.Dispose();
                 log.LogInformation("The mixer couldn't open {Source}: {Message}", source.IsFile ? "a download" : source.AbsolutePath, ex.Message);
                 return null;
             }
             catch (OperationCanceledException)
             {
+                deck?.Dispose();
                 return null;
             }
         }

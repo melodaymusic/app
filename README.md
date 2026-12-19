@@ -80,7 +80,8 @@ and go easy on me, I'm still learning.
 - Trends: your listening by artist, album, song, genre, decade, time of day and day of the week,
   with a listening calendar, a Monthly Replay of every month you've listened, and share cards to save or copy.
 - Playlist sharing: save any playlist as an M3U8 file, a spreadsheet or a list. Import one and Meloday
-  finds the songs in your library. It reads M3U, XSPF, CSV and plain text.
+  finds the songs in your library. It reads M3U, XSPF, CSV, plain text, Apple Music exports and songs
+  copied straight off a streaming service's playlist page.
 - Optional Last.fm, ListenBrainz and MusicBrainz integration. Each needs your own key or account,
   and the app works without them.
 - Pins, a configurable Home page, folders, grid and list views, and a mini player.

@@ -77,10 +77,10 @@ public static class MediaMenu
         if (item is Track or Album or Playlist)
         {
             var downloads = App.Services.GetRequiredService<DownloadService>();
-            List<string> here = item switch
+            List<Track> here = item switch
             {
-                Track t => downloads.IsDownloaded(t.RatingKey) ? [t.RatingKey] : [],
-                Album a => downloads.Tracks.Where(t => t.AlbumRatingKey == a.RatingKey).Select(t => t.RatingKey).ToList(),
+                Track t => downloads.IsDownloaded(t) ? [t] : [],
+                Album a => downloads.Tracks.Where(t => t.AlbumRatingKey == a.RatingKey).ToList(),
                 _ => [],
             };
             if (item is not Track || here.Count == 0)

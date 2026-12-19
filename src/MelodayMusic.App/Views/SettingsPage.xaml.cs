@@ -15,11 +15,86 @@ public sealed partial class SettingsPage : Page
         Layout = App.Services.GetRequiredService<Services.HomeLayoutService>();
         InitializeComponent();
         SetUpSections();
+        BirthdayPicker.MinDate = new DateTimeOffset(new DateTime(1900, 1, 1));
+        BirthdayPicker.MaxDate = DateTimeOffset.Now;
+        LocationBox.Text = ViewModel.LocationName ?? string.Empty;
+    }
+
+    private void OnBirthdayChanged(CalendarDatePicker sender, CalendarDatePickerDateChangedEventArgs args) => ViewModel.SetBirthday(args.NewDate);
+
+    private IReadOnlyList<Core.Weather.Place> _places = [];
+    private CancellationTokenSource? _placeSearch;
+
+    // Looks places up once typing pauses, so a search goes out for what you meant to type rather than every letter.
+    private async void OnLocationTextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs args)
+    {
+        if (args.Reason != AutoSuggestionBoxTextChangeReason.UserInput) return;
+        _placeSearch?.Cancel();
+        var search = _placeSearch = new CancellationTokenSource();
+        var text = sender.Text.Trim();
+        if (text.Length < 2)
+        {
+            _places = [];
+            sender.ItemsSource = null;
+            return;
+        }
+        try
+        {
+            await Task.Delay(450, search.Token);
+            var places = await ViewModel.FindPlacesAsync(text, search.Token);
+            if (search.IsCancellationRequested) return;
+            _places = places;
+            ShowPlaces(sender, places);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private const string NoPlaces = "No places found. Try a nearby town.";
+
+    private void ShowPlaces(AutoSuggestBox box, IReadOnlyList<Core.Weather.Place> places)
+    {
+        _places = places;
+        box.ItemsSource = places.Count == 0 ? new[] { NoPlaces } : places.Select(p => p.Name).ToList();
+        box.IsSuggestionListOpen = true;
+    }
+
+    // Picking a match saves it. Pressing Enter without picking takes the best match for what's typed; if there's none, what you
+    // typed stays in the box with a note, so nothing seems to vanish.
+    private async void OnLocationSubmitted(AutoSuggestBox sender, AutoSuggestBoxQuerySubmittedEventArgs args)
+    {
+        if (args.ChosenSuggestion is NoPlaces) return;
+        var place = args.ChosenSuggestion is string name ? _places.FirstOrDefault(p => p.Name == name) : null;
+        if (place is null && args.QueryText.Trim() is { Length: >= 2 } typed && typed != ViewModel.LocationName)
+        {
+            _placeSearch?.Cancel();
+            var places = await ViewModel.FindPlacesAsync(typed, CancellationToken.None);
+            place = places.FirstOrDefault();
+            if (place is null)
+            {
+                ShowPlaces(sender, places);
+                return;
+            }
+        }
+        if (place is not null) ViewModel.SetLocation(place);
+        _places = [];
+        sender.ItemsSource = null;
+        sender.IsSuggestionListOpen = false;
+        sender.Text = ViewModel.LocationName ?? string.Empty;
+    }
+
+    // Leaving the box without picking a place puts back the one that's saved, unless there's none yet to put back.
+    private void OnLocationLostFocus(object sender, RoutedEventArgs e)
+    {
+        if (LocationBox.IsSuggestionListOpen || ViewModel.LocationName is null) return;
+        LocationBox.Text = ViewModel.LocationName;
     }
 
     private static readonly ChipTab[] Sections =
     [
         new("general", "General", "Settings"),
+        new("you", "You", "User"),
         new("appearance", "Appearance", "Palette"),
         new("home", "Home", "House"),
         new("playback", "Playback", "AudioWaveform"),
@@ -66,11 +141,19 @@ public sealed partial class SettingsPage : Page
         Grid.SetColumnSpan(SettingsScroller, compact ? 2 : 1);
     }
 
+    // The groups sit next to the section list and are exactly as wide as the space they're shown in (up to their maximum),
+    // so a section can't be laid out wider than the window, which pushed it right and cut off its controls.
+    private void OnScrollerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        var visible = SettingsScroller.ViewportWidth > 0 ? SettingsScroller.ViewportWidth : e.NewSize.Width;
+        SettingsContent.Width = Math.Max(0, Math.Min(SettingsContent.MaxWidth, visible));
+    }
+
     private int _switch;
 
     private UIElement[] Groups => [AppearanceGroup, BackgroundGroup, GeneralGroup, YourListeningGroup, StorageGroup, HomeGroup,
         AccountGroup, LibraryGroup, LastFmGroup, MusicBrainzGroup, ListenBrainzGroup, ServicesGroup, ListeningGroup, PlaybackGroup,
-        TasteGroup, MelodayGroup, DayPartsGroup, LiveRadioGroup, AnalysisGroup, DupesGroup, MutingGroup, ArtistGroup, AboutGroup];
+        TasteGroup, MelodayGroup, BirthdayGroup, LocationGroup, DayPartsGroup, LiveRadioGroup, AnalysisGroup, DupesGroup, MutingGroup, ArtistGroup, AboutGroup];
 
     private static string SectionKey(string? key) => key switch
     {
@@ -152,6 +235,8 @@ public sealed partial class SettingsPage : Page
         Show(PlaybackGroup, "playback");
         Show(TasteGroup, "meloday");
         Show(MelodayGroup, "meloday");
+        Show(BirthdayGroup, "you");
+        Show(LocationGroup, "you");
         Show(DayPartsGroup, "meloday");
         Show(LiveRadioGroup, "meloday");
         Show(AnalysisGroup, "analysis");

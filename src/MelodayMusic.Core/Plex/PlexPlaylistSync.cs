@@ -1,7 +1,7 @@
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
 
-namespace MelodayMusic.Services;
+namespace MelodayMusic.Core.Plex;
 
 public static class PlexPlaylistSync
 {
@@ -15,11 +15,30 @@ public static class PlexPlaylistSync
         catch (PlexApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { return true; }
     }
 
+    private static async Task<List<Track>> AllItemsAsync(PlexServerClient client, string key, CancellationToken ct)
+    {
+        var items = new List<Track>();
+        for (var start = 0; ;)
+        {
+            var page = await client.GetPlaylistItemsAsync(key, start, 200, ct).ConfigureAwait(false);
+            items.AddRange(page.Items);
+            if (page.Items.Count == 0 && page.TotalSize is { } expected && items.Count < expected)
+                throw new IOException("Plex returned an incomplete playlist.");
+            if (page.Items.Count == 0 || page.TotalSize is { } total && items.Count >= total) break;
+            if (page.Offset != start) throw new IOException("Plex returned an unexpected playlist page.");
+            start += page.Items.Count;
+        }
+        return items;
+    }
+
     public static async Task<string?> SyncAsync(PlexServerClient client, string? savedKey, string title, string description,
-        IReadOnlyList<Track> tracks, string? coverPath, CancellationToken ct = default)
+        IReadOnlyList<Track> tracks, string? coverPath, CancellationToken ct = default, Action<string>? created = null)
     {
         using var uncached = PlexServerClient.Uncached();
-        var keys = tracks.Select(t => t.RatingKey).ToList();
+        // Generated/kept playlists contain songs once; callers also dedupe alternate releases.
+        var keys = tracks.Select(t => t.RatingKey).Distinct(StringComparer.Ordinal).ToList();
+        // These callers refresh generated lists; an unavailable generation must not erase a good Plex copy.
+        if (keys.Count == 0) return savedKey;
         Playlist? playlist = null;
         if (savedKey is not null)
         {
@@ -31,16 +50,12 @@ public static class PlexPlaylistSync
             if (keys.Count == 0) return null;
             playlist = await client.CreatePlaylistAsync(title, keys, ct).ConfigureAwait(false)
                 ?? throw new IOException("Plex did not create the playlist.");
+            // Persist the identity before metadata/cover work, which can fail independently.
+            created?.Invoke(playlist.RatingKey);
         }
         else
         {
-            var existing = new List<Track>();
-            for (var start = 0; ; start += 200)
-            {
-                var page = await client.GetPlaylistItemsAsync(playlist.RatingKey, start, 200, ct).ConfigureAwait(false);
-                existing.AddRange(page.Items);
-                if (page.Items.Count < 200) break;
-            }
+            var existing = await AllItemsAsync(client, playlist.RatingKey, ct).ConfigureAwait(false);
             if (!existing.Select(t => t.RatingKey).SequenceEqual(keys))
             {
                 var have = existing.Select(t => t.RatingKey).ToHashSet();
@@ -51,8 +66,8 @@ public static class PlexPlaylistSync
                 foreach (var item in existing)
                     if ((!wanted.Contains(item.RatingKey) || !kept.Add(item.RatingKey)) && item.PlaylistItemId is { } id)
                         await client.RemovePlaylistItemAsync(playlist.RatingKey, id, ct).ConfigureAwait(false);
-                var updated = await client.GetPlaylistItemsAsync(playlist.RatingKey, 0, 200, ct).ConfigureAwait(false);
-                var ids = updated.Items.Where(t => t.PlaylistItemId is not null).GroupBy(t => t.RatingKey).ToDictionary(g => g.Key, g => g.First().PlaylistItemId!);
+                var updated = await AllItemsAsync(client, playlist.RatingKey, ct).ConfigureAwait(false);
+                var ids = updated.Where(t => t.PlaylistItemId is not null).GroupBy(t => t.RatingKey).ToDictionary(g => g.Key, g => g.First().PlaylistItemId!);
                 string? after = null;
                 foreach (var key in keys)
                 {

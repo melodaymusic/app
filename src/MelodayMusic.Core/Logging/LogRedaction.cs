@@ -17,12 +17,16 @@ public static partial class LogRedaction
 
     public static string Redact(string value)
     {
+        value = PersonalQuery().Replace(value, m => m.Groups[1].Value + "[private]");
         value = QuotedSecrets().Replace(value, m => m.Groups[1].Value + m.Groups[2].Value + "***" + m.Groups[2].Value);
         value = Secrets().Replace(value, m => m.Groups[1].Value + "***");
         value = EncodedSecrets().Replace(value, m => m.Groups[1].Value + "***");
         value = AuthorizationHeader().Replace(value, m => m.Groups[1].Value + "***");
         return Authorization().Replace(value, m => m.Groups[1].Value + "***");
     }
+
+    [GeneratedRegex(@"([?&](?:title|summary)(?:\.value)?=)[^&\s""'<>]*", RegexOptions.IgnoreCase)]
+    private static partial Regex PersonalQuery();
 
     [GeneratedRegex(@"((?:X-Plex-Token|authToken|authentication[_-]?token|accessToken|access_token|refresh_token|token|api[_-]?key|api[_-]?secret|shared[_-]?secret|api_sig|client_secret|session[_-]?key|password|\bcode)[""']?\s*[=:]\s*)([""'])(.*?)\2", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex QuotedSecrets();

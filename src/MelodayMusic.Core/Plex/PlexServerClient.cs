@@ -85,6 +85,27 @@ public sealed class PlexServerClient
         new("X-Plex-Container-Size", size.ToString(CultureInfo.InvariantCulture)),
     ];
 
+    private MediaItem? ToMediaItem(MetadataDto metadata)
+    {
+        var item = PlexMapper.ToMediaItem(metadata);
+        if (item is Track track) track.ServerId = Server.MachineIdentifier;
+        return item;
+    }
+
+    private Hub ToHub(HubDto metadata)
+    {
+        var hub = PlexMapper.ToHub(metadata);
+        foreach (var track in hub.Items.OfType<Track>()) track.ServerId = Server.MachineIdentifier;
+        return hub;
+    }
+
+    private Track ToTrack(MetadataDto metadata)
+    {
+        var track = PlexMapper.ToTrack(metadata);
+        track.ServerId = Server.MachineIdentifier;
+        return track;
+    }
+
     private static PagedResult<T> ToPage<T>(MediaContainerDto c, int start, Func<MetadataDto, T?> map) where T : class
     {
         var items = (c.Metadata ?? []).Select(map).Where(x => x is not null).Select(x => x!).ToList();
@@ -158,7 +179,7 @@ public sealed class PlexServerClient
         q.AddRange(filters);
         q.AddRange(Page(start, size));
         var c = await GetAsync($"/library/sections/{sectionKey}/all", q, ct, sort == "random" && !Sampling.Value ? null : ShortTtl).ConfigureAwait(false);
-        return ToPage(c, start, PlexMapper.ToTrack);
+        return ToPage(c, start, ToTrack);
     }
 
     public async Task<MetadataDto?> GetMetadataAsync(string ratingKey, CancellationToken ct = default)
@@ -173,7 +194,7 @@ public sealed class PlexServerClient
         foreach (var chunk in ratingKeys.Distinct().Chunk(50))
         {
             var c = await GetAsync($"/library/metadata/{string.Join(',', chunk)}", null, ct).ConfigureAwait(false);
-            results.AddRange((c.Metadata ?? []).Select(PlexMapper.ToMediaItem).Where(i => i is not null).Select(i => i!));
+            results.AddRange((c.Metadata ?? []).Select(ToMediaItem).Where(i => i is not null).Select(i => i!));
         }
         return results;
     }
@@ -185,7 +206,7 @@ public sealed class PlexServerClient
         => await GetMetadataAsync(ratingKey, ct).ConfigureAwait(false) is { } m ? PlexMapper.ToAlbum(m) : null;
 
     public async Task<Track?> GetTrackAsync(string ratingKey, CancellationToken ct = default)
-        => await GetMetadataAsync(ratingKey, ct).ConfigureAwait(false) is { } m ? PlexMapper.ToTrack(m) : null;
+        => await GetMetadataAsync(ratingKey, ct).ConfigureAwait(false) is { } m ? ToTrack(m) : null;
 
     public async Task<IReadOnlyList<Album>> GetArtistAlbumsAsync(string artistKey, CancellationToken ct = default)
     {
@@ -196,13 +217,13 @@ public sealed class PlexServerClient
     public async Task<IReadOnlyList<Track>> GetArtistTracksAsync(string artistKey, CancellationToken ct = default)
     {
         var c = await GetAsync($"/library/metadata/{artistKey}/allLeaves", null, ct, ShortTtl).ConfigureAwait(false);
-        return (c.Metadata ?? []).Select(PlexMapper.ToTrack).ToList();
+        return (c.Metadata ?? []).Select(ToTrack).ToList();
     }
 
     public async Task<IReadOnlyList<Track>> GetAlbumTracksAsync(string albumKey, CancellationToken ct = default)
     {
         var c = await GetAsync($"/library/metadata/{albumKey}/children", null, ct, ShortTtl).ConfigureAwait(false);
-        return (c.Metadata ?? []).Select(PlexMapper.ToTrack).ToList();
+        return (c.Metadata ?? []).Select(ToTrack).ToList();
     }
 
     public async Task<IReadOnlyList<Track>> GetPopularTracksAsync(string sectionKey, string artistKey, int limit = 10, CancellationToken ct = default)
@@ -218,7 +239,7 @@ public sealed class PlexServerClient
         };
         q.AddRange(Page(0, limit));
         var c = await GetAsync($"/library/sections/{sectionKey}/all", q, ct, MediumTtl).ConfigureAwait(false);
-        return (c.Metadata ?? []).Select(PlexMapper.ToTrack).ToList();
+        return (c.Metadata ?? []).Select(ToTrack).ToList();
     }
 
     public async Task<IReadOnlyList<T>> GetSonicallySimilarAsync<T>(string ratingKey, int limit = 20, double maxDistance = 0.25, CancellationToken ct = default) where T : MediaItem
@@ -229,7 +250,7 @@ public sealed class PlexServerClient
             new("maxDistance", maxDistance.ToString(CultureInfo.InvariantCulture)),
         };
         var c = await GetAsync($"/library/metadata/{ratingKey}/nearest", q, ct, MediumTtl).ConfigureAwait(false);
-        return (c.Metadata ?? []).Select(PlexMapper.ToMediaItem).OfType<T>().ToList();
+        return (c.Metadata ?? []).Select(ToMediaItem).OfType<T>().ToList();
     }
 
     public async Task<IReadOnlyList<Meloday.HistoryPlay>> GetHistoryAsync(string sectionKey, DateTimeOffset since, string? accountId = null, int max = 6000, CancellationToken ct = default)
@@ -333,34 +354,34 @@ public sealed class PlexServerClient
     {
         var c = await GetAsync($"/library/sections/{sectionKey}/computePath",
             [new("startID", startTrackKey), new("endID", endTrackKey)], ct).ConfigureAwait(false);
-        return (c.Metadata ?? []).Select(PlexMapper.ToTrack).ToList();
+        return (c.Metadata ?? []).Select(ToTrack).ToList();
     }
 
     public async Task<IReadOnlyList<Hub>> GetSectionHubsAsync(string sectionKey, int count = 12, CancellationToken ct = default)
     {
         var c = await GetAsync($"/hubs/sections/{sectionKey}",
             [new("count", count.ToString(CultureInfo.InvariantCulture)), new("includeStations", "0")], ct, ShortTtl).ConfigureAwait(false);
-        return (c.Hub ?? []).Select(PlexMapper.ToHub).Where(h => h.Items.Count > 0).ToList();
+        return (c.Hub ?? []).Select(ToHub).Where(h => h.Items.Count > 0).ToList();
     }
 
     public async Task<IReadOnlyList<Hub>> GetItemHubsAsync(string ratingKey, int count = 12, CancellationToken ct = default)
     {
         var c = await GetAsync($"/hubs/metadata/{ratingKey}",
             [new("count", count.ToString(CultureInfo.InvariantCulture))], ct, MediumTtl).ConfigureAwait(false);
-        return (c.Hub ?? []).Select(PlexMapper.ToHub).Where(h => h.Items.Count > 0).ToList();
+        return (c.Hub ?? []).Select(ToHub).Where(h => h.Items.Count > 0).ToList();
     }
 
     public async Task<IReadOnlyList<Hub>> GetRelatedHubsAsync(string ratingKey, int count = 12, CancellationToken ct = default)
     {
         var c = await GetAsync($"/hubs/metadata/{ratingKey}/related",
             [new("count", count.ToString(CultureInfo.InvariantCulture))], ct, MediumTtl).ConfigureAwait(false);
-        return (c.Hub ?? []).Select(PlexMapper.ToHub).Where(h => h.Items.Count > 0).ToList();
+        return (c.Hub ?? []).Select(ToHub).Where(h => h.Items.Count > 0).ToList();
     }
 
     public async Task<IReadOnlyList<MediaItem>> GetHubItemsAsync(string hubKey, int start, int size, CancellationToken ct = default)
     {
         var c = await GetContainerAsync(Build(hubKey, Page(start, size)), ct, ShortTtl).ConfigureAwait(false);
-        return (c.Metadata ?? []).Select(PlexMapper.ToMediaItem).Where(i => i is not null).Select(i => i!).ToList();
+        return (c.Metadata ?? []).Select(ToMediaItem).Where(i => i is not null).Select(i => i!).ToList();
     }
 
     public async Task<IReadOnlyList<TagItem>> GetTagsAsync(string sectionKey, TagKind kind, int libraryType = PlexTypes.Album, CancellationToken ct = default)
@@ -380,7 +401,7 @@ public sealed class PlexServerClient
             .Where(f => f.Key is { Length: > 0 } && f.Title is { Length: > 0 })
             .Select(f => new FolderEntry(f.Title!, f.Key!))
             .ToList();
-        var tracks = (c.Metadata ?? []).Where(m => m.Type == "track").Select(PlexMapper.ToTrack).ToList();
+        var tracks = (c.Metadata ?? []).Where(m => m.Type == "track").Select(ToTrack).ToList();
         return new FolderListing(folders, tracks);
     }
 
@@ -412,7 +433,7 @@ public sealed class PlexServerClient
     public async Task<PagedResult<Track>> GetPlaylistItemsAsync(string ratingKey, int start, int size, CancellationToken ct = default)
     {
         var c = await GetAsync($"/playlists/{ratingKey}/items", Page(start, size), ct, ShortTtl).ConfigureAwait(false);
-        return ToPage(c, start, m => m.Type == "track" ? PlexMapper.ToTrack(m) : null);
+        return ToPage(c, start, m => m.Type == "track" ? ToTrack(m) : null);
     }
 
     public async Task<IReadOnlyList<(string? ArtistRatingKey, string? TrackArtist)>> GetPlaylistCreditsAsync(string ratingKey, CancellationToken ct = default)
@@ -477,7 +498,7 @@ public sealed class PlexServerClient
     public async Task<IReadOnlyList<MediaItem>> GetCollectionItemsAsync(string ratingKey, CancellationToken ct = default)
     {
         var c = await GetAsync($"/library/collections/{ratingKey}/children", null, ct, ShortTtl).ConfigureAwait(false);
-        return (c.Metadata ?? []).Select(PlexMapper.ToMediaItem).Where(i => i is not null).Select(i => i!).ToList();
+        return (c.Metadata ?? []).Select(ToMediaItem).Where(i => i is not null).Select(i => i!).ToList();
     }
 
     public async Task<SearchResults> SearchAsync(string query, string sectionKey, int limit = 12, CancellationToken ct = default)
@@ -505,7 +526,7 @@ public sealed class PlexServerClient
                 {
                     case "artist": artists.Add(PlexMapper.ToArtist(m)); break;
                     case "album": albums.Add(PlexMapper.ToAlbum(m)); break;
-                    case "track": tracks.Add(PlexMapper.ToTrack(m)); break;
+                    case "track": tracks.Add(ToTrack(m)); break;
                     case "playlist" when m.PlaylistType is null or "audio": playlists.Add(PlexMapper.ToPlaylist(m)); break;
                     case "collection" when !string.IsNullOrEmpty(m.LibrarySectionID): collections.Add(PlexMapper.ToCollection(m)); break;
                 }
@@ -570,7 +591,7 @@ public sealed class PlexServerClient
         var selected = 0;
         foreach (var m in items)
         {
-            if (PlexMapper.ToMediaItem(m) is not Track t) continue;
+            if (ToMediaItem(m) is not Track t) continue;
             if (c.PlayQueueSelectedItemID is { } sel && m.PlayQueueItemID == sel.ToString(CultureInfo.InvariantCulture)) selected = tracks.Count;
             tracks.Add(t);
         }
@@ -582,7 +603,7 @@ public sealed class PlexServerClient
         var uri = $"server://{Server.MachineIdentifier}/{LibraryIdentifier}{stationKey}";
         var request = Build("/playQueues", [new("type", "audio"), new("uri", uri), new("repeat", "0"), new("own", "1")]);
         var response = await _http.SendJsonAsync<PmsResponse>(HttpMethod.Post, request, Token, ct).ConfigureAwait(false);
-        return (response.MediaContainer?.Metadata ?? []).Select(PlexMapper.ToMediaItem).OfType<Track>().ToList();
+        return (response.MediaContainer?.Metadata ?? []).Select(ToMediaItem).OfType<Track>().ToList();
     }
 
     public async Task<(IReadOnlyList<Station> Stations, IReadOnlyList<StationDirectory> Directories)> GetStationsAsync(string sectionKey, CancellationToken ct = default)

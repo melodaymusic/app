@@ -15,16 +15,29 @@ public sealed record AnalysisLibrarySummary(int Total, int Complete, int Partial
 
     public static AnalysisLibrarySummary FromNotes(int total, IEnumerable<(AnalysisNote? Head, AnalysisNote? Tail)> tracks)
     {
-        var rows = tracks.ToArray();
-        var features = rows.Select(r => r.Head ?? r.Tail).OfType<AnalysisNote>().ToArray();
-        var tempos = features.Where(a => a.HasBeat && double.IsFinite(a.Bpm)).Select(a => a.Bpm).ToArray();
-        var keys = features.Where(a => a.Key is >= 0 and < 24 && a.KeyConfidence >= 0.2).ToArray();
-        var common = keys.GroupBy(a => a.Key).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).FirstOrDefault();
-        return new(Math.Max(0, total), rows.Count(r => r.Head is not null && r.Tail is not null),
-            rows.Count(r => (r.Head is null) != (r.Tail is null)), tempos.Length,
-            tempos.Length > 0 ? tempos.Average() : null, tempos.Length > 0 ? tempos.Min() : null,
-            tempos.Length > 0 ? tempos.Max() : null, keys.Length,
-            common is null ? null : AudioAnalysis.KeyName(common.Key), features.Count(a => a.HasBeat),
-            features.Count(a => a.HasEnergy));
+        int complete = 0, partial = 0, tempos = 0, keys = 0, beats = 0, energy = 0;
+        double sum = 0, slowest = double.PositiveInfinity, fastest = double.NegativeInfinity;
+        Span<int> keyCounts = stackalloc int[24];
+        keyCounts.Clear();
+        foreach (var (head, tail) in tracks)
+        {
+            if (head is not null && tail is not null) complete++;
+            else if (head is not null || tail is not null) partial++;
+            if ((head ?? tail) is not { } note) continue;
+            if (note.HasBeat) beats++;
+            if (note.HasEnergy) energy++;
+            if (note.HasBeat && double.IsFinite(note.Bpm))
+            {
+                tempos++; sum += note.Bpm;
+                slowest = Math.Min(slowest, note.Bpm); fastest = Math.Max(fastest, note.Bpm);
+            }
+            if (note.Key is >= 0 and < 24 && note.KeyConfidence >= 0.2) { keys++; keyCounts[note.Key]++; }
+        }
+        var common = -1;
+        for (var key = 0; key < keyCounts.Length; key++)
+            if (keyCounts[key] > 0 && (common < 0 || keyCounts[key] > keyCounts[common])) common = key;
+        return new(Math.Max(0, total), complete, partial, tempos,
+            tempos > 0 ? sum / tempos : null, tempos > 0 ? slowest : null, tempos > 0 ? fastest : null,
+            keys, common < 0 ? null : AudioAnalysis.KeyName(common), beats, energy);
     }
 }

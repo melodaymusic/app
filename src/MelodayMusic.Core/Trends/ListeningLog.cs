@@ -101,7 +101,14 @@ public sealed class ListeningLog
         try
         {
             using var reader = new StreamReader(_path);
-            if (reader.ReadLine() is { } first && JsonSerializer.Deserialize<Header>(first, Options) is { } header) _header = header;
+            if (reader.ReadLine() is { } first)
+            {
+                try
+                {
+                    if (JsonSerializer.Deserialize<Header>(first, Options) is { } header) _header = header;
+                }
+                catch (JsonException) { FileRecovery.Preserve(_path); }
+            }
             var plays = new List<LoggedPlay>();
             var skips = new List<LoggedPlay>();
             while (reader.ReadLine() is { } line)
