@@ -46,6 +46,59 @@ jobs:
       - name: Test
         run: dotnet test MelodayMusic.sln -c Release -p:Platform=x64 --no-build --no-restore
 
+  # A pull request leaves an installer to try. It isn't a release, so Meloday never offers it as an update.
+  test-installer:
+    needs: build
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # The next version with -test after it, so the real release still counts as newer.
+      - name: Choose the version
+        id: version
+        shell: pwsh
+        run: |
+          $last = git tag --list 'v*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object | Select-Object -Last 1
+          "version=$($last.Major).$($last.Minor).$($last.Build + 1)-test" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Cache the engine models
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/MelodayMusic.App/Assets/Engine/audio.onnx
+            src/MelodayMusic.App/Assets/Engine/text-w8.onnx
+            src/MelodayMusic.App/Assets/Engine/tokenizer.json
+          key: meloday-engine-9533ed82-1ef727d2
+
+      - name: Set up Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --yes --no-progress }
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./installer/build.ps1 -Version ${{ steps.version.outputs.version }}
+
+      - name: Keep the installer for a few days
+        uses: actions/upload-artifact@v4
+        with:
+          name: MelodayMusic-test-installer
+          path: artifacts/final/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
   release:
     needs: build
     if: github.event_name == 'push'
