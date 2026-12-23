@@ -45,6 +45,10 @@ public sealed class PlexServerClient
     public Uri BaseUri { get; }
     private string? Token => Server.AccessToken;
 
+    // Plex can answer with full addresses as well as paths, and the token is only for this server.
+    private string? TokenFor(Uri uri) =>
+        Uri.Compare(uri, BaseUri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0 ? Token : null;
+
     private static readonly TimeSpan ShortTtl = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan MediumTtl = TimeSpan.FromMinutes(5);
 
@@ -69,7 +73,7 @@ public sealed class PlexServerClient
     {
         async Task<MediaContainerDto> Fetch()
         {
-            var response = await _http.SendJsonAsync<PmsResponse>(HttpMethod.Get, uri, Token, ct).ConfigureAwait(false);
+            var response = await _http.SendJsonAsync<PmsResponse>(HttpMethod.Get, uri, TokenFor(uri), ct).ConfigureAwait(false);
             return response.MediaContainer ?? new MediaContainerDto();
         }
 
@@ -703,7 +707,7 @@ public sealed class PlexServerClient
     public Task<byte[]> GetImageBytesAsync(string path, CancellationToken ct = default)
     {
         var uri = Build(path);
-        return _http.SendForBytesAsync(HttpMethod.Get, uri, Token, ct, TimeSpan.FromSeconds(30));
+        return _http.SendForBytesAsync(HttpMethod.Get, uri, TokenFor(uri), ct, TimeSpan.FromSeconds(30));
     }
 
     public async Task SelectArtworkAsync(string ratingKey, ArtworkKind kind, ArtworkOption option, CancellationToken ct = default)
@@ -925,7 +929,7 @@ public sealed class PlexServerClient
         if (string.IsNullOrEmpty(partKey)) return null;
         var sep = partKey.Contains('?') ? '&' : '?';
         var uri = new Uri(BaseUri, partKey.TrimStart('/'));
-        return new Uri(uri.AbsoluteUri + sep + _http.Identity.ToQueryString(Token));
+        return new Uri(uri.AbsoluteUri + sep + _http.Identity.ToQueryString(TokenFor(uri)));
     }
 
     public Uri BuildTranscodeUri(Track track, int bitrateKbps, string sessionId, long offsetMs = 0)

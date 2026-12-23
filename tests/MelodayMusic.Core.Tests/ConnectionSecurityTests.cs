@@ -1,4 +1,5 @@
 using System.Net;
+using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
 using MelodayMusic.Core.Settings;
@@ -66,13 +67,36 @@ public class ConnectionSecurityTests
         Assert.Equal(["https", "http"], recorder.Schemes);
     }
 
+    [Theory]
+    [InlineData("/library/photo", "secret")]
+    [InlineData("https://plex.test:32400/library/photo", "secret")]
+    [InlineData("https://PLEX.test:32400/library/photo", "secret")]
+    [InlineData("https://plex.test/library/photo", null)]
+    [InlineData("http://plex.test:32400/library/photo", null)]
+    [InlineData("https://images.test/library/photo", null)]
+    public async Task The_server_token_is_only_sent_to_the_connected_server(string address, string? token)
+    {
+        var recorder = new Recorder();
+        using var transport = new HttpClient(recorder);
+        var http = new PlexHttp(transport, new PlexClientIdentity("test", "1", "test", "10"), NullLogger.Instance);
+        var client = new PlexServerClient(http, new PlexServer { MachineIdentifier = "machine", AccessToken = "secret" },
+            new ServerConnection { Uri = new("https://plex.test:32400") }, new ResponseCache());
+        await client.GetImageBytesAsync(address);
+        await client.GetHubItemsAsync(address, 0, 10);
+        Assert.Equal([token, token], recorder.Tokens);
+        var song = client.BuildDirectPlayUri(new Track { RatingKey = "1", Media = new AudioMediaInfo { PartKey = address } })!;
+        Assert.Equal(token is not null, song.Query.Contains("X-Plex-Token=secret"));
+    }
+
     private sealed class Recorder : HttpMessageHandler
     {
         public bool RejectHttps { get; init; }
+        public List<string?> Tokens { get; } = [];
         public List<string> Schemes { get; } = [];
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Schemes.Add(request.RequestUri!.Scheme);
+            Tokens.Add(request.Headers.TryGetValues("X-Plex-Token", out var values) ? values.Single() : null);
             if (RejectHttps && request.RequestUri.Scheme == "https") throw new HttpRequestException("TLS failed");
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) {
                 Content = new StringContent("""{"MediaContainer":{"machineIdentifier":"machine"}}""") });
