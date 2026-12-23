@@ -1,5 +1,6 @@
 using MelodayMusic.Core.Artwork;
 using MelodayMusic.Core.Models;
+using MelodayMusic.Core.Plex;
 
 namespace MelodayMusic.Core.Radio;
 
@@ -20,6 +21,13 @@ public static class StationDirectoryItems
                 IsLocal = true,
                 Colour = families[(i * 7 + 3) % families.Count].Name,
             }).ToList();
+    }
+
+    // For places that show several lists together: one that can't load is left out, and the rest still show.
+    public static async Task<IReadOnlyList<Station>> OrEmptyAsync(Task<IReadOnlyList<Station>> load)
+    {
+        try { return await load.ConfigureAwait(false); }
+        catch (PlexException ex) when (ex is not PlexUnauthorizedException) { return []; }
     }
 
     public static PagedResult<Station> Page(IReadOnlyList<Station> stations, int start, int size) => new()

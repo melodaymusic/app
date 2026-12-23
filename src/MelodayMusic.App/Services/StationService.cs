@@ -104,7 +104,8 @@ public sealed class StationService
         if (string.IsNullOrWhiteSpace(query)) return [];
         var catalogTask = GetCatalogAsync();
         var directories = new[] { StationKind.Genre, StationKind.Style, StationKind.Mood, StationKind.Decade }
-            .Select(kind => GetDirectoryAsync(new StationDirectory(kind + " Radio", kind, LocalDirectoryPrefix + kind.ToString().ToLowerInvariant())))
+            .Select(kind => StationDirectoryItems.OrEmptyAsync(GetDirectoryAsync(
+                new StationDirectory(kind + " Radio", kind, LocalDirectoryPrefix + kind.ToString().ToLowerInvariant()))))
             .ToList();
         await Task.WhenAll(directories.Cast<Task>().Append(catalogTask)).WaitAsync(ct).ConfigureAwait(false);
         return Core.Search.SearchMatch.Rank(catalogTask.Result.Stations.Append(MelodayService.Station).Concat(directories.SelectMany(t => t.Result)), query);
@@ -187,7 +188,6 @@ public sealed class StationService
         catch (PlexException ex)
         {
             _log.LogInformation("{Directory} unavailable: {Message}", directory.Title, ex.Message);
-            _directories.Remove(directory.Key);
             throw;
         }
     }
@@ -210,7 +210,6 @@ public sealed class StationService
         catch (PlexException ex)
         {
             _log.LogInformation("{Directory} unavailable: {Message}", directory.Title, ex.Message);
-            _directories.Remove(directory.Key);
             throw;
         }
     }

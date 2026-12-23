@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MelodayMusic.Core.Models;
+using MelodayMusic.Core.Radio;
 using MelodayMusic.Core.Services;
 using MelodayMusic.Services;
 using MelodayMusic.Views;
@@ -49,7 +50,7 @@ public sealed partial class RadioViewModel : ViewModelBase
             foreach (var directory in catalog.Directories)
             {
                 IReadOnlyList<Station> top = picks.For(directory.Kind);
-                if (top.Count == 0) top = (await _stations.GetDirectoryPageAsync(directory, 0, 6)).Items;
+                if (top.Count == 0) top = await StationDirectoryItems.OrEmptyAsync(TopAsync(directory));
                 if (top.Count == 0) continue;
                 rows.Add(new MediaRow
                 {
@@ -65,4 +66,6 @@ public sealed partial class RadioViewModel : ViewModelBase
             foreach (var row in rows) Rows.Add(row);
         });
     }
+
+    private async Task<IReadOnlyList<Station>> TopAsync(StationDirectory directory) => (await _stations.GetDirectoryPageAsync(directory, 0, 6)).Items;
 }

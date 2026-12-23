@@ -5,6 +5,7 @@ using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
 using MelodayMusic.Core.Radio;
+using MelodayMusic.Core.Search;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace MelodayMusic.Core.Tests;
@@ -43,6 +44,24 @@ public class StationDirectoryTests
         TagItem T(string title, string filter) => new() { RatingKey = title, Title = title, FilterValue = filter, TagKind = TagKind.Mood };
         var stations = StationDirectoryItems.FromTags(StationKind.Mood, [T("Calm", "1"), T("Calm again", "1"), T("ArtistPopular", "2"), T("Empty", "")]);
         Assert.Equal("Calm Radio", Assert.Single(stations).Title);
+    }
+
+    [Fact]
+    public async Task A_station_list_that_fails_does_not_hide_the_others()
+    {
+        IReadOnlyList<Station> moods = StationDirectoryItems.FromTags(StationKind.Mood,
+            [new() { RatingKey = "1", Title = "Calm", FilterValue = "1", TagKind = TagKind.Mood }]);
+        Task<IReadOnlyList<Station>>[] loads = [Task.FromException<IReadOnlyList<Station>>(new PlexUnreachableException("offline")),
+            Task.FromResult(moods), Task.FromException<IReadOnlyList<Station>>(new PlexApiException("server error"))];
+        var lists = await Task.WhenAll(loads.Select(StationDirectoryItems.OrEmptyAsync));
+        Assert.Equal("Calm Radio", Assert.Single(SearchMatch.Rank(lists.SelectMany(s => s), "calm")).Title);
+    }
+
+    [Fact]
+    public async Task An_expired_sign_in_is_still_reported()
+    {
+        var load = Task.FromException<IReadOnlyList<Station>>(new PlexUnauthorizedException("expired"));
+        await Assert.ThrowsAsync<PlexUnauthorizedException>(() => StationDirectoryItems.OrEmptyAsync(load));
     }
 
     [Theory]
