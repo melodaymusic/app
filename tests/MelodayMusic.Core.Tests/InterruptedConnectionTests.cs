@@ -11,14 +11,14 @@ namespace MelodayMusic.Core.Tests;
 
 public sealed class InterruptedConnectionTests : IDisposable
 {
-    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(100);
+    private static readonly TimeSpan Short = TimeSpan.FromMilliseconds(500);
     private static readonly TimeSpan TooLong = TimeSpan.FromSeconds(10);
     private const string Reply = """{"MediaContainer":{"size":0}}""";
     private readonly string _folder = Path.Combine(Path.GetTempPath(), "meloday-interrupted-" + Guid.NewGuid().ToString("N"));
 
-    private static PlexServerClient Client(Func<Stream> body)
+    private static PlexServerClient Client(Func<Stream> body, TimeSpan? stallLimit = null)
     {
-        var http = new PlexHttp(new HttpClient(new Server(body)), new PlexClientIdentity("test", "1", "test", "10"), NullLogger.Instance) { StallLimit = Short };
+        var http = new PlexHttp(new HttpClient(new Server(body)), new PlexClientIdentity("test", "1", "test", "10"), NullLogger.Instance) { StallLimit = stallLimit ?? Short };
         return new(http, new PlexServer { MachineIdentifier = "a", AccessToken = "secret" },
             new ServerConnection { Uri = new Uri("https://plex.test/") }, new ResponseCache());
     }
@@ -38,13 +38,13 @@ public sealed class InterruptedConnectionTests : IDisposable
     {
         using var leave = new CancellationTokenSource(TimeSpan.FromMilliseconds(20));
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-            Client(() => new BrokenStream(Reply[..10], stalls: true)).GetImageBytesAsync("/photo", leave.Token).WaitAsync(TooLong));
+            Client(() => new BrokenStream(Reply[..10], stalls: true), stallLimit: TooLong).GetImageBytesAsync("/photo", leave.Token).WaitAsync(TooLong));
     }
 
     [Fact]
     public async Task A_slow_reply_that_keeps_arriving_is_read_to_its_end()
     {
-        var slow = new StallTimeoutStream(new BrokenStream(Reply, stalls: false, pause: TimeSpan.FromMilliseconds(10), ends: true), TimeSpan.FromMilliseconds(250));
+        var slow = new StallTimeoutStream(new BrokenStream(Reply, stalls: false, pause: TimeSpan.FromMilliseconds(50), ends: true), TimeSpan.FromSeconds(1));
         using var read = new MemoryStream();
         await slow.CopyToAsync(read).WaitAsync(TooLong);
         Assert.Equal(Reply, Encoding.UTF8.GetString(read.ToArray()));
