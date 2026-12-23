@@ -98,7 +98,8 @@ public sealed class PlexTvClient
                 Owned = r.Owned ?? false,
                 Presence = r.Presence ?? false,
                 OwnerName = r.SourceTitle,
-                AccessToken = string.IsNullOrEmpty(r.AccessToken) ? token : r.AccessToken,
+                // The account's own token is only for the account's own servers.
+                AccessToken = !string.IsNullOrEmpty(r.AccessToken) ? r.AccessToken : r.Owned == true ? token : null,
                 PublicAddressMatches = r.PublicAddressMatches ?? false,
                 Connections = (r.Connections ?? [])
                     .Where(c => Uri.TryCreate(c.Uri, UriKind.Absolute, out _))

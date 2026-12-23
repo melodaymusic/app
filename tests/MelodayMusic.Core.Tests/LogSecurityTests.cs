@@ -18,6 +18,9 @@ public class LogSecurityTests
     [InlineData("""{"SharedSecret":"SECRET","SessionKey":"SECRET"}""")]
     [InlineData("""{"password":"words SECRET words"}""")]
     [InlineData("Authorization: SECRET")]
+    [InlineData("POST https://plex.test/api/home/users/1/switch?pin=SECRET failed")]
+    [InlineData("url=https%3A%2F%2Fserver%2Fswitch%3Fpin%3DSECRET")]
+    [InlineData("https://music.test/2.0/?api_key=SECRET&api_sig=SECRET&sk=SECRET")]
     public void Credentials_are_redacted_in_headers_json_xml_and_nested_urls(string input)
     {
         var result = PlexHttp.Redact(input);
@@ -40,6 +43,30 @@ public class LogSecurityTests
         Assert.DoesNotContain("1980", result);
         Assert.DoesNotContain("years", result);
         Assert.Contains("smart=0", result);
+    }
+
+    [Fact]
+    public void Redaction_leaves_ordinary_words_alone() =>
+        Assert.Equal("shipping=4 spin: 33 pinned=2 task=5", PlexHttp.Redact("shipping=4 spin: 33 pinned=2 task=5"));
+
+    [Fact]
+    public void Logs_from_before_this_version_are_cleared_once()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "meloday-log-test-" + Guid.NewGuid());
+        Directory.CreateDirectory(folder);
+        var older = Path.Combine(folder, "meloday-20261220.log");
+        try
+        {
+            File.WriteAllText(older, "old");
+            File.WriteAllText(Path.Combine(folder, "unrelated.log"), "keep");
+            new FileLoggerProvider(folder).Dispose();
+            Assert.False(File.Exists(older));
+            Assert.True(File.Exists(Path.Combine(folder, "unrelated.log")));
+            File.WriteAllText(older, "newer");
+            new FileLoggerProvider(folder).Dispose();
+            Assert.True(File.Exists(older));
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     [Fact]

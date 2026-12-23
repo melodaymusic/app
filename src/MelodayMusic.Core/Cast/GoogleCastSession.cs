@@ -297,8 +297,9 @@ public static class CastMessage
             {
                 case 0: Varint(); break;
                 case 2:
-                    var length = (int)Varint();
-                    if (i + length > body.Length) return (ns, payload);
+                    var size = Varint();
+                    if (size > (ulong)(body.Length - i)) return (ns, payload);
+                    var length = (int)size;
                     if (field == 4) ns = Encoding.UTF8.GetString(body, i, length);
                     else if (field == 6) payload = Encoding.UTF8.GetString(body, i, length);
                     i += length;

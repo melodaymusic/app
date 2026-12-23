@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MelodayMusic.Core;
+using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Logos;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Security;
@@ -264,7 +265,7 @@ public sealed class ArtistLogoService
 
         Directory.CreateDirectory(AppPaths.LogoCache);
         var hash = Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(source + bytes.Length)))[..10].ToLowerInvariant();
-        var path = Path.Combine(AppPaths.LogoCache, $"{key}-{hash}.png");
+        var path = Path.Combine(AppPaths.LogoCache, $"{CacheFile.Name(null, key)}-{hash}.png");
         using (var file = new InMemoryRandomAccessStream())
         {
             var encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, file);

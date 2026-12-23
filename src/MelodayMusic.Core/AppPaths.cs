@@ -45,6 +45,7 @@ public static class AppPaths
     public static string HeadlinerHistory => Path.Combine(Root, "radio", "headliners.json");
     public static string Logs => Path.Combine(Shared, "logs");
     public static string ArtworkCache => Path.Combine(Cache, "artwork");
+    public static string LyricsCache => Path.Combine(Cache, "lyrics-v2");
     public static string LogoCache => Path.Combine(Cache, "logos");
     public static string FanartKey => Path.Combine(Shared, "fanart.bin");
     public static string OpenAiKey => Path.Combine(Shared, "openai.bin");

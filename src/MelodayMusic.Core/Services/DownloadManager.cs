@@ -126,12 +126,9 @@ public sealed class DownloadManager
         try
         {
             if (track.Media?.PartKey is null && await client.GetTrackAsync(track.RatingKey).ConfigureAwait(false) is { } full) track = full;
-            var transcode = track.Media?.Codec is { } codec && _transcodeOnly(codec) || track.Media?.PartKey is null;
-            var uri = transcode
-                ? client.BuildTranscodeUri(track, 320, "download-" + Guid.NewGuid().ToString("N"))
-                : client.BuildDirectPlayUri(track);
-            if (uri is null) return false;
-            var extension = transcode ? ".mp3" : Extension(track);
+            var direct = track.Media?.Codec is { } codec && _transcodeOnly(codec) ? null : client.BuildDirectPlayUri(track);
+            var uri = direct ?? client.BuildTranscodeUri(track, 320, "download-" + Guid.NewGuid().ToString("N"));
+            var extension = direct is null ? ".mp3" : Extension(track);
             var name = FileStem(request.Key) + extension;
             Directory.CreateDirectory(_folder);
             var path = Path.Combine(_folder, name);

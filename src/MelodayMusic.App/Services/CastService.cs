@@ -17,6 +17,7 @@ public sealed partial class CastService : ObservableObject
     private readonly ILogger<CastService> _log;
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(8) };
     private string? _token;
+    private string? _tokenServer;
     private DateTime _tokenAt;
 
     public CastService(RoutingEngine router, PlayerService player, PlexSession session, NotificationService notifications, ILogger<CastService> log)
@@ -56,7 +57,7 @@ public sealed partial class CastService : ObservableObject
 
     public async Task PlayOnAsync(CastDevice? device)
     {
-        if (device?.Id == Current?.Id || IsConnecting) return;
+        if (IsConnecting || device?.Id == Current?.Id && (device is null || _tokenServer == _session.Server?.MachineIdentifier)) return;
         var position = _player.Position;
         var playing = _player.IsPlaying;
         IsConnecting = true;
@@ -74,7 +75,9 @@ public sealed partial class CastService : ObservableObject
                 ICastSession session = device.Kind == CastKind.GoogleCast
                     ? await GoogleCastSession.ConnectAsync(device, CancellationToken.None)
                     : new UpnpSession(device, _http);
-                engine = new CastEngine(session, url => CastUrls.WithToken(url, _token ?? token), _log);
+                var server = _tokenServer;
+                // The pass is for the server it came from. After switching servers, the device has to be picked again.
+                engine = new CastEngine(session, url => CastUrls.WithToken(url, _session.Server?.MachineIdentifier == server ? token : string.Empty), _log);
             }
             _router.Route(engine);
             Current = device;
@@ -94,9 +97,10 @@ public sealed partial class CastService : ObservableObject
 
     private async Task<string?> TransientTokenAsync()
     {
-        if (_token is not null && DateTime.UtcNow - _tokenAt < TokenLife) return _token;
         if (_session.Client is not { } client) return null;
+        if (_token is not null && _tokenServer == client.Server.MachineIdentifier && DateTime.UtcNow - _tokenAt < TokenLife) return _token;
         _token = await client.GetTransientTokenAsync();
+        _tokenServer = client.Server.MachineIdentifier;
         _tokenAt = DateTime.UtcNow;
         return _token;
     }

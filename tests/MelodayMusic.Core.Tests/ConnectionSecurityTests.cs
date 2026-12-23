@@ -84,8 +84,46 @@ public class ConnectionSecurityTests
         await client.GetImageBytesAsync(address);
         await client.GetHubItemsAsync(address, 0, 10);
         Assert.Equal([token, token], recorder.Tokens);
-        var song = client.BuildDirectPlayUri(new Track { RatingKey = "1", Media = new AudioMediaInfo { PartKey = address } })!;
-        Assert.Equal(token is not null, song.Query.Contains("X-Plex-Token=secret"));
+        var song = client.BuildDirectPlayUri(new Track { RatingKey = "1", Media = new AudioMediaInfo { PartKey = address } });
+        Assert.Equal(token is not null, song?.Query.Contains("X-Plex-Token=secret") == true);
+    }
+
+    [Theory]
+    [InlineData("/library/parts/1/file.flac", true)]
+    [InlineData("library/parts/1/file.flac?download=0", true)]
+    [InlineData("https://plex.test:32400/library/parts/1/file.flac", true)]
+    [InlineData("https://music.test/file.flac", false)]
+    [InlineData("http://plex.test:32400/library/parts/1/file.flac", false)]
+    [InlineData("file:///music/file.flac", false)]
+    [InlineData(@"\\music\share\file.flac", false)]
+    [InlineData(@"C:\Music\file.flac", false)]
+    public void Songs_only_play_directly_from_the_connected_server(string address, bool direct)
+    {
+        var http = new PlexHttp(new HttpClient(), new PlexClientIdentity("test", "1", "test", "10"), NullLogger.Instance);
+        var client = new PlexServerClient(http, new PlexServer { MachineIdentifier = "machine", AccessToken = "secret" },
+            new ServerConnection { Uri = new("https://plex.test:32400") }, new ResponseCache());
+        var track = new Track { RatingKey = "1", Media = new AudioMediaInfo { PartKey = address } };
+        Assert.Equal(direct, client.BuildDirectPlayUri(track) is { Scheme: "https", Host: "plex.test", Port: 32400 });
+        Assert.Equal(direct, client.BuildDirectPlayUri(track) is not null);
+        Assert.Equal("plex.test", client.BuildTranscodeUri(track, 320, "session").Host);
+    }
+
+    [Theory]
+    [InlineData(true, null, "account")]
+    [InlineData(false, null, null)]
+    [InlineData(false, "shared", "shared")]
+    public async Task The_account_token_is_only_used_for_the_accounts_own_servers(bool owned, string? own, string? expected)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new[] { new { provides = "server", clientIdentifier = "machine", owned, accessToken = own } });
+        using var transport = new HttpClient(new Answer(json));
+        var http = new PlexHttp(transport, new PlexClientIdentity("test", "1", "test", "10"), NullLogger.Instance);
+        Assert.Equal(expected, Assert.Single(await new PlexTvClient(http).GetServersAsync("account")).AccessToken);
+    }
+
+    private sealed class Answer(string json) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) =>
+            Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(json) });
     }
 
     private sealed class Recorder : HttpMessageHandler

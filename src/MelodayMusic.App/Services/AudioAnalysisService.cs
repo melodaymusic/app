@@ -100,10 +100,10 @@ public sealed class AudioAnalysisService
     {
         if (_downloads.LocalUri(track) is { } local) return (local.LocalPath, from);
         if (client is null) throw new IOException("Library unavailable");
-        if (track.Media?.Codec is { } codec && PlayerService.IsTranscodeOnly(codec))
-            return (client.BuildTranscodeUri(track, 320, "analysis-" + Guid.NewGuid().ToString("N"), (long)from.TotalMilliseconds).ToString(), TimeSpan.Zero);
-        if (client.BuildDirectPlayUri(track) is { } direct) return (direct.ToString(), from);
-        throw new IOException("Track has no playable media");
+        var transcodeOnly = track.Media?.Codec is { } codec && PlayerService.IsTranscodeOnly(codec);
+        if (!transcodeOnly && track.Media?.PartKey is null) throw new IOException("Track has no playable media");
+        if (!transcodeOnly && client.BuildDirectPlayUri(track) is { } direct) return (direct.ToString(), from);
+        return (client.BuildTranscodeUri(track, 320, "analysis-" + Guid.NewGuid().ToString("N"), (long)from.TotalMilliseconds).ToString(), TimeSpan.Zero);
     }
 
     private float[] Read(Track track, TimeSpan from, TimeSpan length, PlexServerClient? client, CancellationToken ct, int rate)

@@ -28,16 +28,16 @@ public static partial class LogRedaction
     [GeneratedRegex(@"([?&](?:title|summary)(?:\.value)?=)[^&\s""'<>]*", RegexOptions.IgnoreCase)]
     private static partial Regex PersonalQuery();
 
-    [GeneratedRegex(@"((?:X-Plex-Token|authToken|authentication[_-]?token|accessToken|access_token|refresh_token|token|api[_-]?key|api[_-]?secret|shared[_-]?secret|api_sig|client_secret|session[_-]?key|password|\bcode)[""']?\s*[=:]\s*)([""'])(.*?)\2", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    [GeneratedRegex(@"((?:X-Plex-Token|authToken|authentication[_-]?token|accessToken|access_token|refresh_token|token|api[_-]?key|api[_-]?secret|shared[_-]?secret|api_sig|client_secret|session[_-]?key|password|\bpin|\bsk|\bcode)[""']?\s*[=:]\s*)([""'])(.*?)\2", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
     private static partial Regex QuotedSecrets();
 
     [GeneratedRegex(@"(\bAuthorization[""']?\s*[:=]\s*[""']?)[^\r\n""',}]+", RegexOptions.IgnoreCase)]
     private static partial Regex AuthorizationHeader();
 
-    [GeneratedRegex(@"((?:X-Plex-Token|authToken|authentication[_-]?token|accessToken|access_token|refresh_token|token|api[_-]?key|api[_-]?secret|shared[_-]?secret|api_sig|client_secret|session[_-]?key|password|\bcode)[""']?\s*[=:]\s*[""']?)[^&""'\s,}<>]+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"((?:X-Plex-Token|authToken|authentication[_-]?token|accessToken|access_token|refresh_token|token|api[_-]?key|api[_-]?secret|shared[_-]?secret|api_sig|client_secret|session[_-]?key|password|\bpin|\bsk|\bcode)[""']?\s*[=:]\s*[""']?)[^&""'\s,}<>]+", RegexOptions.IgnoreCase)]
     private static partial Regex Secrets();
 
-    [GeneratedRegex(@"((?:X-Plex-Token|authToken|accessToken|token|api[_-]?key|api[_-]?secret|shared[_-]?secret|api_sig|session[_-]?key|code)%3D)(?:(?!%26)[^&\s""'<>])+", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"((?:X-Plex-Token|authToken|accessToken|token|api[_-]?key|api[_-]?secret|shared[_-]?secret|api_sig|session[_-]?key|pin|code)%3D)(?:(?!%26)[^&\s""'<>])+", RegexOptions.IgnoreCase)]
     private static partial Regex EncodedSecrets();
 
     [GeneratedRegex(@"(\b(?:Bearer|Basic|Token)\s+)[A-Za-z0-9._~+/=-]+", RegexOptions.IgnoreCase)]

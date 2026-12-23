@@ -322,4 +322,28 @@ public class PlaylistSharingTests
         Assert.Equal("1", Key(matcher, "夜に駆ける", "YOASOBI"));
         Assert.Equal("3", Key(matcher, "!", "Band"));
     }
+
+    [Theory]
+    [InlineData("=Song", "'=Song")]
+    [InlineData("+44", "'+44")]
+    [InlineData("-", "'-")]
+    [InlineData("@home, again", "\"'@home, again\"")]
+    public void A_title_that_looks_like_a_formula_stays_text_in_a_spreadsheet(string title, string cell)
+    {
+        var csv = PlaylistFile.ToCsv([new Track { RatingKey = "1", Title = title, ArtistTitle = "Band" }]);
+        Assert.Contains($"\n{cell},Band,", csv);
+        Assert.Equal(title, Assert.Single(PlaylistFile.Parse(csv).Songs).Title);
+    }
+
+    [Theory]
+    [InlineData("a", "b")]
+    [InlineData("1", "x")]
+    [InlineData("1", "- x")]
+    [InlineData("a", "\u2022 x")]
+    [InlineData("-", "x")]
+    public async Task A_line_with_a_long_gap_is_read_quickly(string before, string after)
+    {
+        var text = before + new string(' ', 200_000) + after + "\nOne - Two";
+        await Task.Run(() => PlaylistFile.ParseAll(text)).WaitAsync(TimeSpan.FromSeconds(5));
+    }
 }

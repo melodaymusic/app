@@ -40,4 +40,17 @@ public class PlexItemArtTests
         Assert.Equal("1", query["summary.locked"]);
         Assert.Equal(18, PlexTypes.Collection);
     }
+
+    [Theory]
+    [InlineData("/library/metadata/1/thumb/2", true)]
+    [InlineData("https://images.test/a.jpg", true)]
+    [InlineData(@"C:\Pictures\a.jpg", false)]
+    [InlineData("C:/Pictures/a.jpg", false)]
+    [InlineData(@"\\music\share\a.jpg", false)]
+    [InlineData("//music/share/a.jpg", false)]
+    public void A_server_only_names_its_own_pictures(string path, bool kept)
+    {
+        var track = PlexMapper.ToTrack(new MetadataDto { RatingKey = "1", Title = "A", Thumb = path, ParentThumb = path, GrandparentThumb = path, Art = path });
+        Assert.All([track.Thumb, track.AlbumThumb, track.ArtistThumb, track.Art], p => Assert.Equal(kept ? path : null, p));
+    }
 }

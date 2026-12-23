@@ -25,8 +25,8 @@ public static class PlexMapper
         RatingKey = d.RatingKey ?? string.Empty,
         Title = CleanTitle(d.Title) ?? "Unknown artist",
         TitleSort = d.TitleSort,
-        Thumb = d.Thumb,
-        Art = d.Art,
+        Thumb = Picture(d.Thumb),
+        Art = Picture(d.Art),
         Logo = LogoOf(d),
         Palette = Palette(d),
         Summary = NullIfEmpty(d.Summary),
@@ -57,13 +57,13 @@ public static class PlexMapper
     {
         RatingKey = d.RatingKey ?? string.Empty,
         Title = CleanTitle(d.Title) ?? "Unknown album",
-        Thumb = d.Thumb,
-        Art = d.Art,
+        Thumb = Picture(d.Thumb),
+        Art = Picture(d.Art),
         Logo = LogoOf(d),
         Palette = Palette(d),
         ArtistTitle = d.ParentTitle,
         ArtistRatingKey = d.ParentRatingKey,
-        ArtistThumb = d.ParentThumb,
+        ArtistThumb = Picture(d.ParentThumb),
         Year = d.Year ?? d.ParentYear,
         ReleaseDate = ParseDate(d.OriginallyAvailableAt),
         Summary = NullIfEmpty(d.Summary),
@@ -94,15 +94,15 @@ public static class PlexMapper
             Key = d.Key,
             Guid = d.Guid?.StartsWith("plex://", StringComparison.Ordinal) == true ? d.Guid : null,
             Title = CleanTitle(d.Title) ?? "Unknown track",
-            Thumb = d.Thumb,
-            Art = d.Art ?? d.GrandparentArt,
+            Thumb = Picture(d.Thumb),
+            Art = Picture(d.Art ?? d.GrandparentArt),
             ArtistTitle = d.GrandparentTitle,
             TrackArtist = NullIfEmpty(JoinArtists(d.OriginalTitle)),
             ArtistRatingKey = d.GrandparentRatingKey,
-            ArtistThumb = d.GrandparentThumb,
+            ArtistThumb = Picture(d.GrandparentThumb),
             AlbumTitle = d.ParentTitle,
             AlbumRatingKey = d.ParentRatingKey,
-            AlbumThumb = d.ParentThumb,
+            AlbumThumb = Picture(d.ParentThumb),
             TrackNumber = d.Index,
             DiscNumber = d.ParentIndex,
             DurationMs = duration,
@@ -136,17 +136,21 @@ public static class PlexMapper
     }
 
     public static string? LogoOf(MetadataDto d) =>
-        d.Image?.FirstOrDefault(i => string.Equals(i.Type, "clearLogo", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(i.Url))?.Url;
+        Picture(d.Image?.FirstOrDefault(i => string.Equals(i.Type, "clearLogo", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrEmpty(i.Url))?.Url);
+
+    // Meloday's own covers are files on this PC. A picture named by the server never is.
+    internal static string? Picture(string? path) =>
+        path is { Length: > 1 } && (path[1] == ':' || path[0] == '\\' || path.StartsWith("//", StringComparison.Ordinal) || path[1] == '\\') ? null : path;
 
     public static Playlist ToPlaylist(MetadataDto d) => new()
     {
         RatingKey = d.RatingKey ?? string.Empty,
         Key = d.Key,
         Title = CleanTitle(d.Title) ?? "Untitled playlist",
-        Thumb = d.Thumb,
-        Art = d.Art,
+        Thumb = Picture(d.Thumb),
+        Art = Picture(d.Art),
         Logo = LogoOf(d),
-        Composite = d.Composite,
+        Composite = Picture(d.Composite),
         Palette = Palette(d),
         Summary = NullIfEmpty(d.Summary),
         TrackCount = d.LeafCount,
@@ -172,8 +176,8 @@ public static class PlexMapper
         RatingKey = d.RatingKey ?? string.Empty,
         Key = d.Key,
         Title = CleanTitle(d.Title) ?? "Collection",
-        Thumb = d.Thumb,
-        Art = d.Art,
+        Thumb = Picture(d.Thumb),
+        Art = Picture(d.Art),
         Logo = LogoOf(d),
         Summary = NullIfEmpty(d.Summary),
         ChildCount = d.ChildCount,
@@ -193,7 +197,7 @@ public static class PlexMapper
         {
             RatingKey = $"{kind}:{value}",
             Title = title,
-            Thumb = d.Thumb,
+            Thumb = Picture(d.Thumb),
             TagKind = kind,
             FilterValue = value,
             Count = d.Count,

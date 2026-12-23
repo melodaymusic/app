@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
 using MelodayMusic.Core;
+using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Lyrics;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
@@ -19,7 +20,7 @@ public sealed class LyricsService
     private readonly SettingsStore _settings;
     private readonly LrcLibClient _lrclib;
     private readonly ILogger<LyricsService> _log;
-    private readonly string _folder = Path.Combine(AppPaths.Cache, "lyrics");
+    private readonly string _folder = AppPaths.LyricsCache;
     private readonly ConcurrentDictionary<string, Task<TrackLyrics?>> _lyrics = new();
     private readonly ConcurrentDictionary<string, Task<TrackLyrics?>> _raw = new();
     private readonly LyricEdits _edits = new(AppPaths.LyricEdits);
@@ -124,7 +125,7 @@ public sealed class LyricsService
 
     private async Task<TrackLyrics?> LrcLibAsync(Track track)
     {
-        var path = Path.Combine(_folder, track.RatingKey + ".json");
+        var path = Path.Combine(_folder, CacheFile.Name(_session.Server?.MachineIdentifier, track.RatingKey) + ".json");
         try
         {
             if (File.Exists(path) && JsonSerializer.Deserialize<Kept>(await File.ReadAllTextAsync(path).ConfigureAwait(false), Json) is { } kept

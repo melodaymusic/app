@@ -46,8 +46,10 @@ public sealed class PlexServerClient
     private string? Token => Server.AccessToken;
 
     // Plex can answer with full addresses as well as paths, and the token is only for this server.
-    private string? TokenFor(Uri uri) =>
-        Uri.Compare(uri, BaseUri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0 ? Token : null;
+    private string? TokenFor(Uri uri) => IsOnServer(uri) ? Token : null;
+
+    private bool IsOnServer(Uri uri) =>
+        Uri.Compare(uri, BaseUri, UriComponents.SchemeAndServer, UriFormat.Unescaped, StringComparison.OrdinalIgnoreCase) == 0;
 
     private static readonly TimeSpan ShortTtl = TimeSpan.FromSeconds(45);
     private static readonly TimeSpan MediumTtl = TimeSpan.FromMinutes(5);
@@ -700,7 +702,7 @@ public sealed class PlexServerClient
         var c = await GetAsync($"/library/metadata/{ratingKey}/{ArtworkPath(kind)}", null, ct).ConfigureAwait(false);
         return (c.Photo ?? c.Metadata ?? [])
             .Where(m => !string.IsNullOrEmpty(m.RatingKey))
-            .Select(m => new ArtworkOption(m.RatingKey!, m.Thumb, m.Selected == true, m.Provider))
+            .Select(m => new ArtworkOption(m.RatingKey!, PlexMapper.Picture(m.Thumb), m.Selected == true, m.Provider))
             .ToList();
     }
 
@@ -923,13 +925,14 @@ public sealed class PlexServerClient
         return new Uri(BaseUri, sb.ToString());
     }
 
+    /// <summary>The song's own file on the connected server. Null when it has none there, and the server's converter has to be asked.</summary>
     public Uri? BuildDirectPlayUri(Track track)
     {
         var partKey = track.Media?.PartKey;
         if (string.IsNullOrEmpty(partKey)) return null;
         var sep = partKey.Contains('?') ? '&' : '?';
-        var uri = new Uri(BaseUri, partKey.TrimStart('/'));
-        return new Uri(uri.AbsoluteUri + sep + _http.Identity.ToQueryString(TokenFor(uri)));
+        if (!Uri.TryCreate(BaseUri, partKey.TrimStart('/'), out var uri) || !IsOnServer(uri)) return null;
+        return new Uri(uri.AbsoluteUri + sep + _http.Identity.ToQueryString(Token));
     }
 
     public Uri BuildTranscodeUri(Track track, int bitrateKbps, string sessionId, long offsetMs = 0)

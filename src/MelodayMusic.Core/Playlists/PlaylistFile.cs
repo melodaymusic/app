@@ -30,17 +30,17 @@ public static partial class PlaylistFile
     [GeneratedRegex(@"^\s*(?:\d+[.)]\s+|[-•*]\s+)")]
     private static partial Regex ListMarker();
 
-    [GeneratedRegex(@"\s+[-–—]\s+|\t+")]
+    [GeneratedRegex(@"(?<!\s)\s+[-–—]\s+|\t+")]
     private static partial Regex Dash();
 
     [GeneratedRegex(@"^(?:\d{1,2}:)?\d{1,2}:\d{2}$")]
     private static partial Regex Clock();
 
     // What a streaming page shows around a song: badges, play counts, when it was added.
-    [GeneratedRegex(@"^(?:e|explicit|preview|lyrics|music video|[•·])$|^\d{1,3}(?:[,.\u00a0 ]\d{3})+$|^[\d.,]+\s*[kmb]?\s+(?:plays?|streams?|views?|listens?)$|^(?:\d+|an?)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago$|^(?:today|yesterday)$|^[a-z]{3,9}\.?\s+\d{1,2},\s+\d{4}$|^\d{1,2}\s+[a-z]{3,9}\.?\s+\d{4}$|^\d{4}-\d{2}-\d{2}$|^\d{1,2}[/.]\d{1,2}[/.]\d{2,4}$", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^(?:e|explicit|preview|lyrics|music video|[•·])$|^\d{1,3}(?:[,.\u00a0 ]\d{3})+$|^[\d.,]+(?:\s*[kmb])?\s+(?:plays?|streams?|views?|listens?)$|^(?:\d+|an?)\s+(?:second|minute|hour|day|week|month|year)s?\s+ago$|^(?:today|yesterday)$|^[a-z]{3,9}\.?\s+\d{1,2},\s+\d{4}$|^\d{1,2}\s+[a-z]{3,9}\.?\s+\d{4}$|^\d{4}-\d{2}-\d{2}$|^\d{1,2}[/.]\d{1,2}[/.]\d{2,4}$", RegexOptions.IgnoreCase)]
     private static partial Regex Filler();
 
-    [GeneratedRegex(@"\s+[•·]\s+")]
+    [GeneratedRegex(@"(?<!\s)\s+[•·]\s+")]
     private static partial Regex Dot();
 
     [GeneratedRegex(@"^(?:https?://)?(?:[a-z0-9-]+\.)*(spotify|apple|youtube|youtu|tidal|deezer|amazon|soundcloud)\.[a-z.]+/|^(spotify):", RegexOptions.IgnoreCase)]
@@ -70,13 +70,18 @@ public static partial class PlaylistFile
     /// <summary>A spreadsheet with the column names playlist converters such as Soundiiz and TuneMyMusic look for.</summary>
     public static string ToCsv(IEnumerable<Track> tracks)
     {
+        // A spreadsheet reads these as the start of a formula. An apostrophe in front keeps the cell as text.
         static string Cell(string? value) =>
-            value is null ? "" : value.AsSpan().IndexOfAny("\",\r\n") >= 0 ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
+            value is null ? "" : LooksLikeFormula(value) ? Quoted("'" + value) : Quoted(value);
+        static string Quoted(string value) =>
+            value.AsSpan().IndexOfAny("\",\r\n") >= 0 ? $"\"{value.Replace("\"", "\"\"")}\"" : value;
         var text = new StringBuilder("Title,Artist,Album,Duration\r\n");
         foreach (var t in tracks)
             text.Append($"{Cell(t.Title)},{Cell(t.DisplayArtist)},{Cell(t.AlbumTitle)},{(int)t.Duration.TotalMinutes}:{t.Duration.Seconds:00}\r\n");
         return text.ToString();
     }
+
+    private static bool LooksLikeFormula(string value) => value.AsSpan().TrimStart() is ['=' or '+' or '-' or '@', ..];
 
     public static string ToText(string name, IEnumerable<Track> tracks) =>
         $"{Line(name)}\n\n{string.Join('\n', tracks.Select((t, i) => $"{i + 1}. {Line(t.DisplayArtist)} - {Line(t.Title)}"))}\n";
@@ -389,7 +394,8 @@ public static partial class PlaylistFile
         var songs = new List<PlaylistEntry>();
         foreach (var row in rows.Skip(1))
         {
-            string? Cell(int i) => i >= 0 && i < row.Count && row[i].Trim() is { Length: > 0 } value ? value : null;
+            string? Cell(int i) => i >= 0 && i < row.Count && row[i].Trim() is { Length: > 0 } value
+                ? value[0] == '\'' && LooksLikeFormula(value[1..]) ? value[1..].Trim() : value : null;
             if (Cell(title) is { } name)
                 songs.Add(new PlaylistEntry(name, Cell(artist), Cell(album), ReadLength(Cell(length), milliseconds: length >= 0 && columns[length].EndsWith("ms"))));
         }

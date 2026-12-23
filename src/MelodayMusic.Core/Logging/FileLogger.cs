@@ -23,6 +23,7 @@ public sealed class FileLoggerProvider : ILoggerProvider
         _minLevel = minLevel;
         _keepDays = keepDays;
         Directory.CreateDirectory(directory);
+        ClearOlder();
         Prune(keepDays);
         _writer = new Thread(WriteLoop) { IsBackground = true, Name = "MelodayMusic log writer" };
         _writer.Start();
@@ -77,6 +78,20 @@ public sealed class FileLoggerProvider : ILoggerProvider
             }
             catch (UnauthorizedAccessException) { }
         }
+    }
+
+    // Logs from before 0.100.3 left out less, so they go once.
+    private void ClearOlder()
+    {
+        var done = Path.Combine(_directory, "cleared-0.100.3");
+        try
+        {
+            if (File.Exists(done)) return;
+            foreach (var file in OwnLogFiles()) File.Delete(file);
+            File.WriteAllText(done, "");
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
     }
 
     private void Prune(int keepDays)

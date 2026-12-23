@@ -155,6 +155,15 @@ public sealed class DownloadManagerTests : IDisposable
         Assert.Single(Directory.GetFiles(_folder, "index.json.unreadable-*"));
     }
     public void Dispose() => Directory.Delete(_folder, true);
+    [Fact]
+    public async Task A_song_without_a_file_on_the_server_is_converted_by_it()
+    {
+        var song = new Track { RatingKey = "5", Title = "5", Media = new AudioMediaInfo { PartKey = "https://other.test/5.flac", Codec = "flac" } };
+        await DownloadAsync(song);
+        Assert.Equal(["a.test"], _audio.Hosts);
+        Assert.Equal(".mp3", Path.GetExtension(_downloads.LocalUri(song)!.LocalPath));
+    }
+
     private sealed class AudioServer : HttpMessageHandler
     {
         public bool Block;

@@ -25,6 +25,10 @@ Fixed
 - Your listening history is kept if another program is using its file when Meloday starts.
 - Muted songs, station feedback, duplicates, lyric timings and plays waiting for Last.fm are saved more safely, and a damaged file is kept for recovery.
 - The key for your Plex server is only sent to that server.
+- Songs only play from the Plex server you're connected to, and lyrics and artist logos are kept apart for each server.
+- Meloday's log leaves out more private details. Logs from older versions are cleared once.
+- Casting asks for a new pass after you switch Plex servers. Pick the device again to carry on.
+- Playlist files with very long gaps open quickly, and song names that start with a symbol such as = stay as text in a spreadsheet.
 
 ## 0.100.2
 

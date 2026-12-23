@@ -1039,9 +1039,8 @@ public sealed partial class PlayerService : ObservableObject, IDisposable
         var transcode = _settings.Current.Quality == StreamQuality.Transcoded
                         || (next.Media?.Codec is { } codec && TranscodeOnlyCodecs.Contains(codec))
                         || next.Media?.PartKey is null;
-        return transcode
-            ? client.BuildTranscodeUri(next, _settings.Current.TranscodeBitrateKbps, Guid.NewGuid().ToString("N"), (long)from.TotalMilliseconds)
-            : client.BuildDirectPlayUri(next);
+        return (transcode ? null : client.BuildDirectPlayUri(next))
+            ?? client.BuildTranscodeUri(next, _settings.Current.TranscodeBitrateKbps, Guid.NewGuid().ToString("N"), (long)from.TotalMilliseconds);
     }
 
     private static readonly TimeSpan CueLead = TimeSpan.FromSeconds(20);
