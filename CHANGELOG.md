@@ -18,6 +18,13 @@ Changed
 Fixed
 - The Home glow and Meloday halo show their intended colours. A colour conversion error had pushed warm glows toward grey-blue.
 - If a station list can't load, Meloday says so and offers Retry instead of showing an empty page.
+- Pages, downloads and lyrics no longer load forever when a server stops answering part way. Meloday gives up after a short wait, and one stuck download doesn't hold up the rest.
+- If the connection drops while a page is loading, Meloday says your Plex server can't be reached instead of showing a vague message.
+- With AutoMix or a visualizer on, losing the connection during a song pauses it with a message, so you can pick up where it stopped. Before, Meloday moved on and counted the song as finished.
+- With AutoMix or a visualizer on, a song that plays to its end moves on by one song only.
+- Your listening history is kept if another program is using its file when Meloday starts.
+- Muted songs, station feedback, duplicates, lyric timings and plays waiting for Last.fm are saved more safely, and a damaged file is kept for recovery.
+- The key for your Plex server is only sent to that server.
 
 ## 0.100.2
 
