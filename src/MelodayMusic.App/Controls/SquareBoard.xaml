@@ -13,7 +13,7 @@
                   ContextRequested="OnContextRequested">
                 <Viewbox x:Name="Portrait" Stretch="Uniform" IsHitTestVisible="False" Visibility="Collapsed">
                     <Grid Width="1000" Height="1000">
-                        <controls:ArtworkImage x:Name="PortraitImage" Width="780" Height="780" DecodeSize="480" ArtworkCornerRadius="390" ShowOutline="False"
+                        <controls:ArtworkImage x:Name="PortraitImage" Width="680" Height="680" DecodeSize="480" ArtworkCornerRadius="340" ShowOutline="False"
                                                PlaceholderIcon="MicVocal" />
                         <controls:PortraitRingLayer x:Name="PortraitRings" />
                     </Grid>

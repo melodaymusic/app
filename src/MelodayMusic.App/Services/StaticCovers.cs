@@ -41,7 +41,9 @@ public sealed class StaticCovers
         if (!Applies(item)) return Task.FromResult<string?>(null);
         var (name, label) = Text(item);
         var mix = (item as Station)?.StationKind == StationKind.Meloday ? _meloday.Current : null;
-        var key = $"{item.RatingKey}|{name}|{label}|{mix?.Period.Name}|{mix?.PeriodStart:O}|v{Version}";
+        var portraitVersion = item is Station { StationKind: StationKind.Genre or StationKind.Style or StationKind.Mood or StationKind.Decade }
+            ? "|portrait-rings-v2" : string.Empty;
+        var key = $"{item.RatingKey}|{name}|{label}|{mix?.Period.Name}|{mix?.PeriodStart:O}|v{Version}{portraitVersion}";
         var path = Path.Combine(Folder, $"cover-{Hash(key)}.png");
         if (File.Exists(path)) return Task.FromResult<string?>(path);
         var tint = TagTint(item);

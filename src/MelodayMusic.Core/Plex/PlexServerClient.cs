@@ -3,6 +3,7 @@ using System.Text;
 using MelodayMusic.Core.Caching;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex.Dto;
+using MelodayMusic.Core.Radio;
 
 namespace MelodayMusic.Core.Plex;
 
@@ -630,6 +631,16 @@ public sealed class PlexServerClient
     {
         var c = await GetAsync(directoryKey, null, ct, MediumTtl).ConfigureAwait(false);
         return (c.Metadata ?? []).Select(m => StationFrom(m.Key, m.Guid, m.Title)).OfType<Station>().ToList();
+    }
+
+    public async Task<PagedResult<Station>> GetStationDirectoryPageAsync(string directoryKey, int start, int size, CancellationToken ct = default)
+    {
+        var c = await GetAsync(directoryKey, Page(start, size), ct, MediumTtl).ConfigureAwait(false);
+        var stations = (c.Metadata ?? []).Select(m => StationFrom(m.Key, m.Guid, m.Title)).OfType<Station>().ToList();
+        // Some servers return the complete directory and ignore container paging.
+        if ((c.Offset is null or 0) && (stations.Count > size || c.TotalSize == stations.Count))
+            return StationDirectoryItems.Page(stations, start, size);
+        return new() { Items = stations, Offset = c.Offset ?? start, TotalSize = c.TotalSize };
     }
 
     public static Station? StationFrom(string? key, string? guid, string? title)

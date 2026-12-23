@@ -109,7 +109,8 @@ public sealed class MelodayEngine : IDisposable
     {
         if (Vocabulary is not { } vocabulary) return new Dictionary<string, SoundDescription>();
         var profiles = Snapshot();
-        var known = tracks.Select(t => profiles.GetValueOrDefault(t.RatingKey)).OfType<EngineProfile>().DistinctBy(p => p.Track.RatingKey).ToArray();
+        var known = tracks.Select(t => profiles.TryGetValue(t.RatingKey, out var p) && p.Track.DurationMs == t.DurationMs ? p : null)
+            .OfType<EngineProfile>().DistinctBy(p => p.Track.RatingKey).ToArray();
         if (known.Length == 0) return new Dictionary<string, SoundDescription>();
         var calibration = await CalibrationAsync(ct).ConfigureAwait(false);
         return await Task.Run(() => known.ToDictionary(p => p.Track.RatingKey, p => vocabulary.Describe(p.Vector, calibration), StringComparer.Ordinal), ct)

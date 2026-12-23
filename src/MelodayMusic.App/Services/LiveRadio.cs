@@ -79,6 +79,9 @@ public sealed class LiveRadio
                 schedule.Entries = schedule.Entries.Select(e => byKey.TryGetValue(e.Key, out var t)
                     ? e with { Artist = LiveRotation.ArtistOf(t), Song = LiveRotation.SongOf(t) } : e).ToList();
                 schedule.ImportRotation();
+                var allowed = await _local.FilterStationAsync(station, known, ct).ConfigureAwait(false);
+                if (StationSound.Query(station) is not null)
+                    schedule.Revalidate(now, allowed.Select(t => t.RatingKey).ToHashSet(StringComparer.Ordinal));
             }
             var pulseVersion = station.StationKind == StationKind.Flagship ? _pulse?.Version : null;
             if (schedule is not null && pulseVersion is not null && schedule.PulseGuideVersion != pulseVersion)
@@ -108,7 +111,7 @@ public sealed class LiveRadio
             var off = _feedback.Off(feedbackKey);
             var queued = taken.Where(e => !off.Contains(e.Key)).ToList();
             if (queued.Count == 0) return null;
-            var tracks = await TracksForAsync(client, queued, ct).ConfigureAwait(false);
+            var tracks = await _local.FilterStationAsync(station, await TracksForAsync(client, queued, ct).ConfigureAwait(false), ct).ConfigureAwait(false);
             if (tracks.Count == 0) return null;
             var offset = queued[0].Key == taken[0].Key && tracks[0].RatingKey == queued[0].Key ? TimeSpan.FromMilliseconds(at.OffsetMs) : TimeSpan.Zero;
 
@@ -126,7 +129,8 @@ public sealed class LiveRadio
                     given += next.Count;
                     _store.Set(key, schedule);
                     if (_store.SaveError is { } saveError) _log.LogWarning("Live radio history could not be saved: {Error}", saveError);
-                    return (await TracksForAsync(client, next, c).ConfigureAwait(false)).Where(t => !_feedback.IsOff(feedbackKey, t.RatingKey)).ToList();
+                    var tracks = await _local.FilterStationAsync(station, await TracksForAsync(client, next, c).ConfigureAwait(false), c).ConfigureAwait(false);
+                    return tracks.Where(t => !_feedback.IsOff(feedbackKey, t.RatingKey)).ToList();
                 }
                 finally
                 {

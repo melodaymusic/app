@@ -66,6 +66,14 @@ public sealed class IncrementalCollection<T> : ObservableCollection<T>, ISupport
 
     public Task LoadFirstPageAsync() => LoadPageAsync();
 
+    public Task RetryAsync()
+    {
+        _hasMore = true;
+        return LoadPageAsync();
+    }
+
+    public void Cancel() => _cts.Cancel();
+
     public void Reset()
     {
         _cts.Cancel();

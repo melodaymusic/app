@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MelodayMusic.Core.Models;
+using MelodayMusic.Core.Search;
 using MelodayMusic.Core.Services;
 using MelodayMusic.Services;
 using Microsoft.Extensions.Logging;
@@ -12,8 +13,13 @@ public sealed partial class SearchViewModel : ViewModelBase
     private CancellationTokenSource? _cts;
     private int _searchVersion;
     private readonly MelodayEngine _engine;
+    private readonly StationService _stations;
+    private readonly MixService _mixes;
+    private readonly MadePlaylistService _made;
 
-    public SearchViewModel(PlexSession session, MelodayEngine engine, ILogger<SearchViewModel> log) : base(session, log) { _engine = engine; }
+    public SearchViewModel(PlexSession session, MelodayEngine engine, StationService stations, MixService mixes, MadePlaylistService made,
+        ILogger<SearchViewModel> log) : base(session, log)
+    { _engine = engine; _stations = stations; _mixes = mixes; _made = made; }
 
     public ObservableCollection<Artist> Artists { get; } = [];
     public ObservableCollection<Album> Albums { get; } = [];
@@ -21,6 +27,8 @@ public sealed partial class SearchViewModel : ViewModelBase
     public ObservableCollection<Playlist> Playlists { get; } = [];
     public ObservableCollection<MusicCollection> Collections { get; } = [];
     public ObservableCollection<TagItem> Tags { get; } = [];
+    public ObservableCollection<Station> Stations { get; } = [];
+    public ObservableCollection<MediaItem> Mixes { get; } = [];
     public ObservableCollection<Track> SoundsLike { get; } = [];
     public ObservableCollection<RelatedSound> RelatedSounds { get; } = [];
 
@@ -83,10 +91,17 @@ public sealed partial class SearchViewModel : ViewModelBase
         await RunAsync(async () =>
         {
             var heardTask = SoundsLikeAsync(query, ct);
+            var stationsTask = StationResultsAsync(query, ct);
+            var mixesTask = MixResultsAsync(query, ct);
+            var localMixes = SearchMatch.Rank(_mixes.KnownMixes, query);
+            var localPlaylists = SearchMatch.Rank(_made.Playlists, query);
             var results = await Client.SearchAsync(query, SectionKey, 12, ct);
             var (sound, heard) = await heardTask;
+            var stations = await stationsTask;
             // A search ME read partly with its text side is often a name ("Radiohead"); when the library has it, it's Plex's to answer.
-            if (sound is { HasPhrase: true } && NamesSomething(query, results)) (sound, heard) = (null, []);
+            if (sound is { HasPhrase: true } && (NamesSomething(query, results)
+                || Core.Audio.SoundVocabulary.Names(query, stations.Select(s => s.Title).Concat(localMixes.Select(m => m.Title)).Concat(localPlaylists.Select(p => p.Title)))))
+                (sound, heard) = (null, []);
             if (ct.IsCancellationRequested || version != _searchVersion) return;
             Clear();
             if (heard.Count > 0 && sound is not null)
@@ -98,14 +113,52 @@ public sealed partial class SearchViewModel : ViewModelBase
             foreach (var a in results.Artists) Artists.Add(a);
             foreach (var a in results.Albums) Albums.Add(a);
             foreach (var t in results.Tracks) Tracks.Add(t);
-            foreach (var p in results.Playlists) Playlists.Add(p);
+            foreach (var p in localPlaylists.Concat(_made.WithoutCopies(results.Playlists)).DistinctBy(p => p.RatingKey)) Playlists.Add(p);
             foreach (var c in results.Collections) Collections.Add(c);
             foreach (var t in results.Tags) Tags.Add(t);
+            foreach (var station in stations) Stations.Add(station);
+            foreach (var mix in localMixes) Mixes.Add(mix);
             foreach (var t in heard) SoundsLike.Add(t);
-            TopResult = PickTopResult(query, results);
-            HasResults = !results.IsEmpty || heard.Count > 0;
+            TopResult = PickTopResult(query, results, stations.Concat<MediaItem>(localMixes).Concat(localPlaylists).ToList());
+            HasResults = !results.IsEmpty || heard.Count > 0 || Stations.Count > 0 || Mixes.Count > 0 || Playlists.Count > 0;
             IsEmpty = !HasResults;
+            if (HasResults) _ = AddMixResultsAsync(mixesTask, version, ct);
+            else await AddMixResultsAsync(mixesTask, version, ct);
         }, showSpinner: true, isCurrent: () => !ct.IsCancellationRequested && version == _searchVersion);
+    }
+
+    private async Task<IReadOnlyList<MediaItem>> MixResultsAsync(string query, CancellationToken ct)
+    {
+        try { return SearchMatch.Rank(await _mixes.GetMixesAsync().WaitAsync(ct), query); }
+        catch (OperationCanceledException) { return []; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.LogWarning(ex, "Mix search failed: {Type}", ex.GetType().Name);
+            return [];
+        }
+    }
+
+    private async Task AddMixResultsAsync(Task<IReadOnlyList<MediaItem>> results, int version, CancellationToken ct)
+    {
+        var mixes = await results;
+        if (ct.IsCancellationRequested || version != _searchVersion) return;
+        Mixes.Clear();
+        foreach (var mix in mixes) Mixes.Add(mix);
+        TopResult ??= mixes.FirstOrDefault();
+        HasResults = Artists.Count + Albums.Count + Tracks.Count + Playlists.Count + Collections.Count + Tags.Count
+            + Stations.Count + Mixes.Count + SoundsLike.Count > 0;
+        IsEmpty = !HasResults;
+    }
+
+    private async Task<IReadOnlyList<Station>> StationResultsAsync(string query, CancellationToken ct)
+    {
+        try { return await _stations.SearchAsync(query, ct); }
+        catch (OperationCanceledException) { return []; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Log.LogWarning(ex, "Radio search failed: {Type}", ex.GetType().Name);
+            return [];
+        }
     }
 
     private async Task<(Core.Audio.SoundQuery? Query, IReadOnlyList<Track> Tracks)> SoundsLikeAsync(string query, CancellationToken ct)
@@ -131,14 +184,21 @@ public sealed partial class SearchViewModel : ViewModelBase
         r.Artists.Select(a => a.Title).Concat(r.Albums.Select(a => a.Title)).Concat(r.Tracks.SelectMany(t => new[] { t.Title, t.DisplayArtist }))
             .Concat(r.Playlists.Select(p => p.Title)).Concat(r.Collections.Select(c => c.Title)));
 
-    private static MediaItem? PickTopResult(string query, SearchResults r)
+    private static MediaItem? PickTopResult(string query, SearchResults r, IReadOnlyList<MediaItem> local)
     {
         bool Exact(MediaItem m) => string.Equals(m.Title, query, StringComparison.CurrentCultureIgnoreCase);
         return (MediaItem?)r.Artists.FirstOrDefault(Exact)
                ?? (MediaItem?)r.Albums.FirstOrDefault(Exact)
+               ?? (MediaItem?)r.Tracks.FirstOrDefault(Exact)
+               ?? (MediaItem?)r.Playlists.FirstOrDefault(Exact)
+               ?? local.FirstOrDefault(Exact)
+               ?? local.OfType<Station>().FirstOrDefault(s => s.Title.EndsWith(" Radio", StringComparison.OrdinalIgnoreCase)
+                   && string.Equals(s.Title[..^6], query, StringComparison.CurrentCultureIgnoreCase))
                ?? (MediaItem?)r.Artists.FirstOrDefault()
                ?? (MediaItem?)r.Albums.FirstOrDefault()
-               ?? r.Tracks.FirstOrDefault();
+               ?? (MediaItem?)r.Tracks.FirstOrDefault()
+               ?? (MediaItem?)r.Playlists.FirstOrDefault()
+               ?? local.FirstOrDefault();
     }
 
     private void Clear()
@@ -149,6 +209,8 @@ public sealed partial class SearchViewModel : ViewModelBase
         Playlists.Clear();
         Collections.Clear();
         Tags.Clear();
+        Stations.Clear();
+        Mixes.Clear();
         SoundsLike.Clear();
         RelatedSounds.Clear();
         _sound = null;

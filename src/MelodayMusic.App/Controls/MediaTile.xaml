@@ -18,11 +18,7 @@
         <controls:AspectBox>
         <Grid x:Name="ArtHost" SizeChanged="OnArtSizeChanged">
             <controls:ArtworkImage x:Name="Art" />
-            <Grid x:Name="StationArt" x:Load="False" CornerRadius="{StaticResource MelodayRadiusArtwork}">
-                <controls:MotionArtwork x:Name="StationField" />
-                <controls:CoverLabels x:Name="StationLabels" />
-                <controls:CoverSymbolLayer x:Name="StationSymbol" />
-            </Grid>
+            <controls:SquareBoard x:Name="StationArt" x:Load="False" IsHitTestVisible="False" />
             <controls:MixCover x:Name="MixArt" x:Load="False" />
             <Button x:Name="PlayButton" x:Load="False" Style="{StaticResource MelodayOverlayButtonStyle}"
                     HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,10,10"

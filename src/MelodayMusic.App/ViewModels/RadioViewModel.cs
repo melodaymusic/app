@@ -49,7 +49,7 @@ public sealed partial class RadioViewModel : ViewModelBase
             foreach (var directory in catalog.Directories)
             {
                 IReadOnlyList<Station> top = picks.For(directory.Kind);
-                if (top.Count == 0) top = (await _stations.GetDirectoryAsync(directory)).Take(6).ToList();
+                if (top.Count == 0) top = (await _stations.GetDirectoryPageAsync(directory, 0, 6)).Items;
                 if (top.Count == 0) continue;
                 rows.Add(new MediaRow
                 {

@@ -112,12 +112,7 @@ public sealed partial class MediaTile : UserControl
         if (station is not null && StationArt is null) FindName(nameof(StationArt));
         if (StationArt is null) return;
         StationArt.Visibility = station is null ? Visibility.Collapsed : Visibility.Visible;
-        StationField.Field = station is null ? null : StationColours.Field(station);
-        StationField.Tint = station is null ? null : StationColours.Tint(station);
-        if (station is null) return;
-        StationLabels.Label = station.IsBuilder ? string.Empty : Helpers.Format.StationCoverTitle(station);
-        StationLabels.Title = station.IsBuilder ? station.Title : Helpers.Format.StationCoverName(station);
-        StationSymbol.SetStation(station);
+        StationArt.Item = station;
     }
 
     private async void UpdateMix(MediaItem? mix)

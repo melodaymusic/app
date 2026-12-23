@@ -87,6 +87,8 @@ public sealed class MixService
         _log = log;
     }
 
+    public IReadOnlyList<MediaItem> KnownMixes => _list is { IsCompletedSuccessfully: true } ? _list.Result : [];
+
     public Task<IReadOnlyList<MediaItem>> GetMixesAsync()
     {
         if (_list is null || _list.IsFaulted || DateTime.UtcNow - _listAt > ListLifetime)
@@ -474,7 +476,8 @@ public sealed class MixService
         {
             var loads = await Task.WhenAll(Enumerable.Range(0, batches).Select(_ => client.GetStationTracksAsync(key, ct))).ConfigureAwait(false);
             var plex = Freshness.Prefer(loads.SelectMany(b => b).DistinctBy(t => t.RatingKey).Where(disliked.Eligible), t => t.LastViewedAt, DateTimeOffset.Now, MixLength).ToList();
-            if (plex.Count > 0) return plex;
+            var eligible = await _local.FilterStationAsync(station, plex, ct).ConfigureAwait(false);
+            if (eligible.Count > 0) return eligible;
         }
         return await RadioFor(station).NextAsync(LocalRadio.BatchSize, ct).ConfigureAwait(false);
     }

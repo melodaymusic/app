@@ -82,6 +82,20 @@ public sealed class LiveSchedule
         return Math.Max(0, dropped);
     }
 
+    public int Revalidate(DateTimeOffset now, IReadOnlySet<string> allowed)
+    {
+        if (Locate(now) is not { } on) return 0;
+        var before = Entries.Count;
+        var currentAllowed = allowed.Contains(Entries[on.Index].Key);
+        var upcoming = Entries.Skip(on.Index).Where(e => allowed.Contains(e.Key)).ToList();
+        Entries.RemoveRange(on.Index, Entries.Count - on.Index);
+        Entries.AddRange(upcoming);
+        // Keep the offset of an eligible current song. Otherwise the next eligible song starts now.
+        if (!currentAllowed) StartedAt = now.AddMilliseconds(-Entries.Take(on.Index).Sum(e => (long)e.DurationMs));
+        Rotation.RemoveAll(p => p.At > now && !allowed.Contains(p.Key));
+        return before - Entries.Count;
+    }
+
     public int Append(IEnumerable<LiveEntry> entries)
     {
         var known = Entries.Select(e => e.Key).ToHashSet(StringComparer.Ordinal);

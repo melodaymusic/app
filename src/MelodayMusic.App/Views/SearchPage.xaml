@@ -109,6 +109,11 @@
                                           helpers:Anim.Appear="True" Visibility="{x:Bind helpers:Format.VisibleIfAny(ViewModel.Albums.Count), Mode=OneWay}" />
                 <controls:MediaRowControl Header="Playlists" ItemsSource="{x:Bind ViewModel.Playlists}"
                                           helpers:Anim.Appear="True" Visibility="{x:Bind helpers:Format.VisibleIfAny(ViewModel.Playlists.Count), Mode=OneWay}" />
+                <controls:MediaRowControl Header="Radio Stations" ItemsSource="{x:Bind ViewModel.Stations}" CardStyle="SquareBoard"
+                                          helpers:Anim.Appear="True" Visibility="{x:Bind helpers:Format.VisibleIfAny(ViewModel.Stations.Count), Mode=OneWay}"
+                                          AutomationProperties.AutomationId="SearchStationResults" />
+                <controls:MediaRowControl Header="Mixes" ItemsSource="{x:Bind ViewModel.Mixes}"
+                                          helpers:Anim.Appear="True" Visibility="{x:Bind helpers:Format.VisibleIfAny(ViewModel.Mixes.Count), Mode=OneWay}" />
                 <controls:MediaRowControl Header="Collections" ItemsSource="{x:Bind ViewModel.Collections}"
                                           helpers:Anim.Appear="True" Visibility="{x:Bind helpers:Format.VisibleIfAny(ViewModel.Collections.Count), Mode=OneWay}" />
 

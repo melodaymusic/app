@@ -8,12 +8,13 @@ internal static class PortraitRingCover
 {
     internal static void Draw(CanvasDrawingSession ds, uint rgb)
     {
-        foreach (var (outer, inner, alpha) in PortraitRings.Bands)
+        var ink = PortraitRings.Colour(rgb);
+        foreach (var (outer, inner) in PortraitRings.Bands)
         {
             using var outside = CanvasGeometry.CreateCircle(ds, 500, 500, (float)outer);
             using var inside = CanvasGeometry.CreateCircle(ds, 500, 500, (float)inner);
             using var ring = outside.CombineWith(inside, System.Numerics.Matrix3x2.Identity, CanvasGeometryCombine.Exclude);
-            ds.FillGeometry(ring, Windows.UI.Color.FromArgb(alpha, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb));
+            ds.FillGeometry(ring, Windows.UI.Color.FromArgb(255, (byte)(ink >> 16), (byte)(ink >> 8), (byte)ink));
         }
     }
 }

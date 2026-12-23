@@ -60,9 +60,28 @@ public class CoverContrastTests
     }
 
     [Fact]
-    public void The_radio_photo_fills_the_largest_open_circle()
+    public void The_radio_photo_is_a_larger_centre_inside_three_thin_separated_rings()
     {
-        Assert.Equal(PortraitRings.Bands[0].Inner, PortraitRings.Photo);
-        Assert.True(PortraitRings.Photo < 475, "smaller than the old near-full-width photo");
+        Assert.Equal(3, PortraitRings.Bands.Count);
+        Assert.Equal(PortraitRings.Centre, PortraitRings.Photo);
+        Assert.True(PortraitRings.Photo > 255);
+        var previous = PortraitRings.Centre;
+        foreach (var (outer, inner) in PortraitRings.Bands)
+        {
+            Assert.True(inner > previous);
+            Assert.InRange(outer - inner, 1, 25);
+            previous = outer;
+        }
+        Assert.True(PortraitRings.Bands[^1].Outer < 500, "the outer ring stays inside the cover");
+    }
+
+    [Fact]
+    public void Radio_rings_prefer_the_light_shade_then_dark_then_base()
+    {
+        var crimson = MelodayPalette.Families.First(f => f.Name == "Crimson");
+        Assert.Equal(crimson.Lighter, PortraitRings.Colour(crimson, crimson.Darker));
+        Assert.Equal(crimson.Darker, PortraitRings.Colour(crimson, crimson.Lighter));
+        var closeShades = new PaletteFamily("test", 0x888888, 0x101010, 0x777777);
+        Assert.Equal(closeShades.Original, PortraitRings.Colour(closeShades, 0x808080));
     }
 }

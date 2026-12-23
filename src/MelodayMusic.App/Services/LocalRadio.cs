@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using MelodayMusic.Core.Audio;
 using MelodayMusic.Core.Meloday;
 using MelodayMusic.Core.Models;
 using MelodayMusic.Core.Plex;
@@ -14,7 +15,8 @@ public sealed record RadioPlan(
     IReadOnlySet<string> Tags,
     IReadOnlySet<string> SeedArtists,
     IReadOnlyDictionary<string, double> Affinity,
-    bool LeanToHits = false);
+    bool LeanToHits = false,
+    IReadOnlyDictionary<string, double>? SoundFit = null);
 
 public sealed class RadioSession
 {
@@ -64,6 +66,7 @@ public sealed class RadioSession
             Exclude = _given.ToHashSet(),
             LeanToHits = plan.LeanToHits,
             Rested = _featured?.Rested(DateTimeOffset.Now) ?? new HashSet<string>(),
+            SoundFit = plan.SoundFit ?? new Dictionary<string, double>(),
         };
         var pool = MelodayText.Dedupe(plan.Pool.Where(t => disliked.Eligible(t) && !Core.Mixes.ListeningProfile.IsPlaceholderArtist(t.DisplayArtist)));
         var wanted = Math.Max(1, count - result.Count);
@@ -74,7 +77,7 @@ public sealed class RadioSession
             if (picked.Count == 0)
             {
                 context = new RadioContext { Tags = context.Tags, SeedArtists = context.SeedArtists, Affinity = context.Affinity,
-                    Taste = context.Taste, LeanToHits = context.LeanToHits, Rested = context.Rested };
+                    Taste = context.Taste, LeanToHits = context.LeanToHits, Rested = context.Rested, SoundFit = context.SoundFit };
                 picked = RadioEngine.Pick(pool, context, 100, maxPerArtist: Math.Max(2, count));
             }
             _rotation = _rotation.Concat(_played.Get(_scope)).DistinctBy(p => (p.Key, p.At)).OrderBy(p => p.At).TakeLast(LiveRotation.Remembered).ToList();
@@ -214,6 +217,7 @@ public sealed class LocalRadio
     private readonly TrendingService _trending;
     private readonly RadioPlaybackStore _played;
     private readonly MusicIntelligence _intelligence;
+    private readonly MelodayEngine _engine;
     private readonly ILogger<LocalRadio> _log;
     private readonly ConcurrentDictionary<string, Task<Dictionary<string, double>>> _affinity = new();
     private readonly ConcurrentDictionary<StationKind, HeadlinerHistory> _featured = new();
@@ -221,12 +225,13 @@ public sealed class LocalRadio
     private HeadlinerHistory FeaturedBy(StationKind kind) => _featured.GetOrAdd(kind, k =>
         new HeadlinerHistory(Path.Combine(Core.AppPaths.Root, "radio", $"featured-{k}.json".ToLowerInvariant()), TimeSpan.FromHours(18)));
 
-    public LocalRadio(PlexSession session, Dislikes dislikes, TasteService taste, PlaylistArtistIndex playlists, HeadlinerHistory history, TrendingService trending, RadioPlaybackStore played, MusicIntelligence intelligence, ILogger<LocalRadio> log)
+    public LocalRadio(PlexSession session, Dislikes dislikes, TasteService taste, PlaylistArtistIndex playlists, HeadlinerHistory history, TrendingService trending, RadioPlaybackStore played, MusicIntelligence intelligence, MelodayEngine engine, ILogger<LocalRadio> log)
     {
         _history = history;
         _trending = trending;
         _played = played;
         _intelligence = intelligence;
+        _engine = engine;
         intelligence.Changed += (_, _) => Clear();
         _session = session;
         _dislikes = dislikes;
@@ -328,8 +333,29 @@ public sealed class LocalRadio
                 pool = await LibraryPoolAsync(client, sk, ct).ConfigureAwait(false);
                 break;
         }
-        return new RadioPlan(pool, EmptyTags, EmptyTags, EmptyAffinity);
+        return await SoundPlanAsync(station, pool, includeKnown: true, ct).ConfigureAwait(false);
     }, _taste, _dislikes, featured: FeaturedBy(station.StationKind));
+
+    public async Task<IReadOnlyList<Track>> FilterStationAsync(Station station, IReadOnlyList<Track> tracks, CancellationToken ct) =>
+        (await SoundPlanAsync(station, tracks, includeKnown: false, ct).ConfigureAwait(false)).Pool;
+
+    private async Task<RadioPlan> SoundPlanAsync(Station station, IReadOnlyList<Track> metadata, bool includeKnown, CancellationToken ct)
+    {
+        var text = StationSound.Query(station);
+        if (text is null || _engine.Vocabulary is not { } vocabulary) return new(metadata, EmptyTags, EmptyTags, EmptyAffinity);
+        var query = vocabulary.Query(text);
+        if (query.IsEmpty || query.Unknown.Count > 0) return new(metadata, EmptyTags, EmptyTags, EmptyAffinity);
+        var scope = _engine.Scope;
+        // Load already-saved fingerprints too, including when background learning is switched off.
+        foreach (var track in metadata) await _engine.CachedAsync(track, ct).ConfigureAwait(false);
+        var known = includeKnown ? (await _engine.SearchAsync(text, PoolSize, ct).ConfigureAwait(false)).Tracks : [];
+        var candidates = metadata.Concat(known).DistinctBy(t => t.RatingKey).ToList();
+        var descriptions = await _engine.DescribeKnownAsync(candidates, ct).ConfigureAwait(false);
+        if (scope != _engine.Scope) return Empty;
+        var fits = descriptions.ToDictionary(p => p.Key, p => StationSound.Fit(station.StationKind, p.Value, query), StringComparer.Ordinal);
+        var selected = StationSound.Select(metadata, known, fits);
+        return new(selected, EmptyTags, EmptyTags, EmptyAffinity, SoundFit: fits.Where(p => p.Value > 0).ToDictionary(p => p.Key, p => p.Value!.Value));
+    }
 
     public BlockRadio ForBlocks(int? round = null) => new(async (lastFm, ct) =>
     {

@@ -14,6 +14,7 @@ public sealed class RadioContext
     public IReadOnlySet<string> Exclude { get; init; } = new HashSet<string>();
     public bool LeanToHits { get; init; }
     public IReadOnlySet<string> Rested { get; init; } = new HashSet<string>();
+    public IReadOnlyDictionary<string, double> SoundFit { get; init; } = new Dictionary<string, double>();
 }
 
 public static class RadioEngine
@@ -35,6 +36,7 @@ public static class RadioEngine
             else if (c.Affinity.TryGetValue(artist, out var near)) score += 0.8 * Math.Clamp(near, 0, 1);
         }
         if (c.Tags.Count > 0) score += 0.6 * Overlap(t, c.Tags);
+        if (c.SoundFit.TryGetValue(t.RatingKey, out var fit)) score += 2 * fit;
 
         return score + jitter;
     }

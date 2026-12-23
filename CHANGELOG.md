@@ -4,16 +4,20 @@
 
 New
 - Made by Meloday playlists can be scheduled on Pulse. They're at the top of the Playlists list in Add to Pulse, and each airing plays that week's edition.
+- Search finds radio stations, mixes and Meloday's own playlists by name, alongside your library.
 
 Changed
 - The Meloday mark on generated covers adjusts to what's behind it. Where it would fade into the picture, it moves to a lighter or deeper shade of its own colour, just far enough to show without standing out.
 - Radio covers that are too pale for white text take a deeper shade of their colour, so the name and Radio label stay white and easy to read.
-- Radio cover photos fit the largest circle instead of filling the cover, so they're no longer cropped tight.
+- Radio cover photos sit in the centre inside three thin rings, in a shade picked from the cover's colour.
 - Star sign covers centre their artwork, with room for a two-line name underneath.
 - Colour blends and tints are worked out in OKLab, so gradients stay bright in the middle and tints keep their hue.
+- Chill, Club, genre, style and mood stations use Meloday's song analysis to leave out songs that clearly don't fit and add ones that do. Songs that haven't been analysed yet still go by their tags.
+- Genre, style, mood and decade station lists show every station and load more as you scroll. Before, they stopped at 120.
 
 Fixed
 - The Home glow and Meloday halo show their intended colours. A colour conversion error had pushed warm glows toward grey-blue.
+- If a station list can't load, Meloday says so and offers Retry instead of showing an empty page.
 
 ## 0.100.2
 

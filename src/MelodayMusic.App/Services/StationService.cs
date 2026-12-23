@@ -68,7 +68,7 @@ public sealed class StationService
 
     private void EnsureFresh()
     {
-        var section = _session.Section?.Key;
+        var section = $"{_session.Server?.MachineIdentifier}|{_session.Section?.Key}";
         if (section == _section && DateTime.UtcNow - _loadedAt < Lifetime && _catalog is not { IsFaulted: true } && _picks is not { IsFaulted: true }) return;
         _section = section;
         _loadedAt = DateTime.UtcNow;
@@ -98,6 +98,17 @@ public sealed class StationService
     }
 
     private const string LocalDirectoryPrefix = "local:";
+
+    public async Task<IReadOnlyList<Station>> SearchAsync(string query, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return [];
+        var catalogTask = GetCatalogAsync();
+        var directories = new[] { StationKind.Genre, StationKind.Style, StationKind.Mood, StationKind.Decade }
+            .Select(kind => GetDirectoryAsync(new StationDirectory(kind + " Radio", kind, LocalDirectoryPrefix + kind.ToString().ToLowerInvariant())))
+            .ToList();
+        await Task.WhenAll(directories.Cast<Task>().Append(catalogTask)).WaitAsync(ct).ConfigureAwait(false);
+        return Core.Search.SearchMatch.Rank(catalogTask.Result.Stations.Append(MelodayService.Station).Concat(directories.SelectMany(t => t.Result)), query);
+    }
 
     private async Task<IReadOnlySet<StationKind>> AvailableAsync(PlexServerClient client, string sectionKey)
     {
@@ -153,6 +164,18 @@ public sealed class StationService
         return load;
     }
 
+    public async Task<PagedResult<Station>> GetDirectoryPageAsync(StationDirectory directory, int start, int size, CancellationToken ct = default)
+    {
+        EnsureFresh();
+        if (directory.Key.StartsWith(LocalDirectoryPrefix, StringComparison.Ordinal))
+        {
+            var all = await GetDirectoryAsync(directory).WaitAsync(ct).ConfigureAwait(false);
+            return StationDirectoryItems.Page(all, start, size);
+        }
+        if (!_intelligence.CanUsePlex || _session.Client is not { } client) return new() { Items = [], Offset = start, TotalSize = 0 };
+        return await client.GetStationDirectoryPageAsync(directory.Key, start, size, ct).ConfigureAwait(false);
+    }
+
     private async Task<IReadOnlyList<Station>> LoadDirectoryAsync(StationDirectory directory)
     {
         if (directory.Key.StartsWith(LocalDirectoryPrefix, StringComparison.Ordinal)) return await LoadLocalDirectoryAsync(directory).ConfigureAwait(false);
@@ -165,7 +188,7 @@ public sealed class StationService
         {
             _log.LogInformation("{Directory} unavailable: {Message}", directory.Title, ex.Message);
             _directories.Remove(directory.Key);
-            return [];
+            throw;
         }
     }
 
@@ -182,28 +205,13 @@ public sealed class StationService
                 _ => (TagKind.Decade, PlexTypes.Album),
             };
             var tags = await client.GetTagsAsync(section.Key, kind, type).ConfigureAwait(false);
-            var families = Core.Artwork.MelodayPalette.Families;
-            var made = 0;
-            return tags
-                .Where(t => !NoiseMoods.Contains(t.Title) && !string.IsNullOrWhiteSpace(t.FilterValue))
-                .OrderByDescending(t => t.Count ?? 0)
-                .Take(120)
-                .Select(t => new Station
-                {
-                    RatingKey = $"station:local:{directory.Kind.ToString().ToLowerInvariant()}/{t.FilterValue}",
-                    Title = t.Title + " Radio",
-                    StationKind = directory.Kind,
-                    Tag = t.FilterValue,
-                    IsLocal = true,
-                    Colour = families[(made++ * 7 + 3) % families.Count].Name,
-                })
-                .ToList();
+            return StationDirectoryItems.FromTags(directory.Kind, tags);
         }
         catch (PlexException ex)
         {
             _log.LogInformation("{Directory} unavailable: {Message}", directory.Title, ex.Message);
             _directories.Remove(directory.Key);
-            return [];
+            throw;
         }
     }
 

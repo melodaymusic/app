@@ -7,27 +7,27 @@ namespace MelodayMusic.Controls;
 
 public sealed class PortraitRingLayer : Grid
 {
-    private readonly List<(SolidColorBrush Brush, byte Alpha)> _bands = [];
+    private readonly SolidColorBrush _ink = new();
 
     public PortraitRingLayer()
     {
         Width = Height = 1000;
         IsHitTestVisible = false;
-        foreach (var (outer, inner, alpha) in PortraitRings.Bands)
+        var rings = new GeometryGroup { FillRule = FillRule.EvenOdd };
+        foreach (var (outer, inner) in PortraitRings.Bands)
         {
-            var brush = new SolidColorBrush();
-            _bands.Add((brush, alpha));
-            var ring = new GeometryGroup { FillRule = FillRule.EvenOdd };
-            ring.Children.Add(new EllipseGeometry { Center = new Point(500, 500), RadiusX = outer, RadiusY = outer });
-            ring.Children.Add(new EllipseGeometry { Center = new Point(500, 500), RadiusX = inner, RadiusY = inner });
-            Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = ring, Fill = brush });
+            rings.Children.Add(Circle(outer));
+            rings.Children.Add(Circle(inner));
         }
+        Children.Add(new Microsoft.UI.Xaml.Shapes.Path { Data = rings, Fill = _ink });
         SetGround(0x2A2930);
     }
 
+    private static EllipseGeometry Circle(double radius) => new() { Center = new Point(500, 500), RadiusX = radius, RadiusY = radius };
+
     internal void SetGround(uint rgb)
     {
-        foreach (var (brush, alpha) in _bands)
-            brush.Color = Windows.UI.Color.FromArgb(alpha, (byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+        var ink = PortraitRings.Colour(rgb);
+        _ink.Color = Windows.UI.Color.FromArgb(255, (byte)(ink >> 16), (byte)(ink >> 8), (byte)ink);
     }
 }
