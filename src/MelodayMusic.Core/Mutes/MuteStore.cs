@@ -52,44 +52,25 @@ public sealed class MuteStore
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true, Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() } };
 
-    private readonly string _path;
+    private readonly SavedFile _file;
     private readonly Func<DateTimeOffset> _clock;
     private readonly object _gate = new();
     private List<MuteEntry>? _entries;
 
     public MuteStore(string path, Func<DateTimeOffset>? clock = null)
     {
-        _path = path;
+        _file = new SavedFile(path);
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
     public event EventHandler? Changed;
 
-    private List<MuteEntry> Load()
-    {
-        if (_entries is not null) return _entries;
-        try
-        {
-            _entries = File.Exists(_path) ? JsonSerializer.Deserialize<List<MuteEntry>>(File.ReadAllText(_path), Json) ?? [] : [];
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            _entries = [];
-        }
-        return _entries;
-    }
+    private List<MuteEntry> Load() => _entries ??= _file.Read<List<MuteEntry>>(Json) ?? [];
 
     private void Save()
     {
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            var now = _clock();
-            File.WriteAllText(_path, JsonSerializer.Serialize(Load().Where(e => e.IsActive(now)).ToList(), Json));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
+        var now = _clock();
+        _file.Write(Load().Where(e => e.IsActive(now)).ToList(), Json);
     }
 
     public IReadOnlyList<MuteEntry> Active(string server)

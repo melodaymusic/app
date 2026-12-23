@@ -75,16 +75,10 @@ public sealed class LyricEdits(string folder)
 
     public bool Set(string key, LyricEdit edit)
     {
-        try
-        {
-            Directory.CreateDirectory(folder);
-            File.WriteAllText(PathFor(key), JsonSerializer.Serialize(edit, Json));
-            return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        var file = new SavedFile(PathFor(key));
+        // Reading it first keeps a copy of a damaged edit before this one replaces it.
+        file.Read<LyricEdit>(Json);
+        return file.Write(edit, Json);
     }
 
     public bool Clear(string key) => Set(key, new LyricEdit());

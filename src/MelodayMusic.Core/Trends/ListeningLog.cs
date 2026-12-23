@@ -49,6 +49,10 @@ public sealed class ListeningLog
     private List<LoggedPlay> _plays = [];
     private List<LoggedPlay> _skips = [];
     private Header _header;
+    // The file is there but couldn't be opened. Nothing is written until it has been read.
+    private bool _unread;
+    // Some plays are only in memory, so the next save writes everything.
+    private bool _behind;
 
     public ListeningLog(string? path = null, Func<DateTimeOffset>? clock = null, ILogger<ListeningLog>? log = null)
     {
@@ -61,22 +65,23 @@ public sealed class ListeningLog
     public event EventHandler? Changed;
 
     public DateTimeOffset Since { get { lock (_gate) return _header.Since; } }
-    public bool HistoryCounted { get { lock (_gate) return _header.HistoryCounted; } }
+    public bool HistoryCounted { get { lock (_gate) { CatchUp(); return _header.HistoryCounted; } } }
     public int Count { get { lock (_gate) return _plays.Count; } }
 
-    public IReadOnlyList<LoggedPlay> Plays() { lock (_gate) return _plays.ToList(); }
+    public IReadOnlyList<LoggedPlay> Plays() { lock (_gate) { CatchUp(); return _plays.ToList(); } }
 
-    public IReadOnlyList<LoggedPlay> Skips() { lock (_gate) return _skips.ToList(); }
+    public IReadOnlyList<LoggedPlay> Skips() { lock (_gate) { CatchUp(); return _skips.ToList(); } }
 
     public void Add(LoggedPlay play)
     {
         lock (_gate)
         {
+            CatchUp();
             var list = play.Skipped ? _skips : _plays;
             var at = list.Count;
             while (at > 0 && list[at - 1].At > play.At) at--;
             list.Insert(at, play);
-            if (at == list.Count - 1) Append(play);
+            if (at == list.Count - 1 && !_behind) Append(play);
             else Rewrite();
         }
         Changed?.Invoke(this, EventArgs.Empty);
@@ -86,7 +91,8 @@ public sealed class ListeningLog
     {
         lock (_gate)
         {
-            if (_header.HistoryCounted) return;
+            CatchUp();
+            if (_unread || _header.HistoryCounted) return;
             var since = _header.Since;
             _plays = history.Where(p => p.At < since).Concat(_plays).OrderBy(p => p.At).ToList();
             _header = _header with { HistoryCounted = true };
@@ -95,8 +101,22 @@ public sealed class ListeningLog
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    // Reads a file that was locked before, and adds the plays heard since to what it held.
+    private void CatchUp()
+    {
+        if (!_unread) return;
+        var (plays, skips) = (_plays, _skips);
+        Load();
+        if (plays.Count + skips.Count == 0) return;
+        _plays = _plays.Concat(plays).OrderBy(p => p.At).ToList();
+        _skips = _skips.Concat(skips).OrderBy(p => p.At).ToList();
+        _behind = true;
+        Rewrite();
+    }
+
     private void Load()
     {
+        _unread = false;
         if (_path is null || !File.Exists(_path)) return;
         try
         {
@@ -127,7 +147,8 @@ public sealed class ListeningLog
         }
         catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
         {
-            _log?.LogWarning(ex, "Listening log unreadable; starting again");
+            _log?.LogWarning(ex, "The listening log can't be opened yet");
+            _unread = true;
             _plays = [];
             _skips = [];
         }
@@ -135,7 +156,7 @@ public sealed class ListeningLog
 
     private void Append(LoggedPlay play)
     {
-        if (_path is null) return;
+        if (_path is null || _unread) return;
         try
         {
             if (!File.Exists(_path)) { Rewrite(); return; }
@@ -143,13 +164,14 @@ public sealed class ListeningLog
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _behind = true;
             _log?.LogWarning(ex, "Could not add to the listening log");
         }
     }
 
     private void Rewrite()
     {
-        if (_path is null) return;
+        if (_path is null || _unread) return;
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
@@ -165,9 +187,11 @@ public sealed class ListeningLog
                 }
             }
             File.Move(temp, _path, overwrite: true);
+            _behind = false;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            _behind = true;
             _log?.LogWarning(ex, "Could not save the listening log");
         }
     }

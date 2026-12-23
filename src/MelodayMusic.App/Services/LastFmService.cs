@@ -17,7 +17,7 @@ public sealed partial class LastFmService : ObservableObject
     private readonly LastFmClient _client;
     private readonly PlayerService _player;
     private readonly ILogger<LastFmService> _log;
-    private readonly string _pendingPath = Path.Combine(AppPaths.Root, "lastfm-pending.json");
+    private readonly SavedFile _pendingFile = new(Path.Combine(AppPaths.Root, "lastfm-pending.json"));
     private LastFmAccount? _account;
     private List<Scrobble> _pending = [];
 
@@ -35,7 +35,7 @@ public sealed partial class LastFmService : ObservableObject
         _player = player;
         _log = log;
         _account = Load();
-        _pending = LoadPending();
+        _pending = _pendingFile.Read<List<Scrobble>>() ?? [];
         _player.PropertyChanged += OnPlayerChanged;
         _chartsCheck = new Timer(_ => _ = CheckChartsAsync(), null, TimeSpan.FromSeconds(3), TimeSpan.FromHours(1));
     }
@@ -362,32 +362,8 @@ public sealed partial class LastFmService : ObservableObject
         _log.LogDebug("Last.fm unavailable: {Message}", ex.Message);
     }
 
-    private List<Scrobble> LoadPending()
-    {
-        try
-        {
-            return File.Exists(_pendingPath) ? JsonSerializer.Deserialize<List<Scrobble>>(File.ReadAllText(_pendingPath)) ?? [] : [];
-        }
-        catch (Exception ex) when (ex is JsonException or IOException)
-        {
-            return [];
-        }
-    }
-
     private void SavePending()
     {
-        try
-        {
-            if (_pending.Count == 0)
-            {
-                if (File.Exists(_pendingPath)) File.Delete(_pendingPath);
-                return;
-            }
-            File.WriteAllText(_pendingPath, JsonSerializer.Serialize(_pending));
-        }
-        catch (IOException ex)
-        {
-            _log.LogDebug("Couldn't keep unsent scrobbles: {Message}", ex.Message);
-        }
+        if (!_pendingFile.Write(_pending)) _log.LogWarning("Couldn't keep the plays still to be sent to Last.fm");
     }
 }

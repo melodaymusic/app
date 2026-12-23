@@ -10,12 +10,12 @@ public sealed class DupeStore
 {
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    private readonly string? _path;
+    private readonly SavedFile? _file;
     private readonly object _gate = new();
     private List<DupePair> _pairs = [];
     private bool _loaded;
 
-    public DupeStore(string? path = null) => _path = path;
+    public DupeStore(string? path = null) => _file = path is null ? null : new SavedFile(path);
 
     public event EventHandler? Changed;
 
@@ -23,29 +23,10 @@ public sealed class DupeStore
     {
         if (_loaded) return;
         _loaded = true;
-        if (_path is null || !File.Exists(_path)) return;
-        try
-        {
-            _pairs = JsonSerializer.Deserialize<List<DupePair>>(File.ReadAllText(_path), Json) ?? [];
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            _pairs = [];
-        }
+        _pairs = _file?.Read<List<DupePair>>(Json) ?? [];
     }
 
-    private void Save()
-    {
-        if (_path is null) return;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(_pairs, Json));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
+    private void Save() => _file?.Write(_pairs, Json);
 
     public IReadOnlyList<DupePair> For(string server)
     {

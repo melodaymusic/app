@@ -8,40 +8,21 @@ public sealed class StationFeedbackStore
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    private readonly string? _path;
+    private readonly SavedFile? _file;
     private readonly object _gate = new();
     private Dictionary<string, List<string>> _off = [];
     private bool _loaded;
 
-    public StationFeedbackStore(string? path = null) => _path = path;
+    public StationFeedbackStore(string? path = null) => _file = path is null ? null : new SavedFile(path);
 
     private void EnsureLoaded()
     {
         if (_loaded) return;
         _loaded = true;
-        if (_path is null || !File.Exists(_path)) return;
-        try
-        {
-            _off = JsonSerializer.Deserialize<Dictionary<string, List<string>>>(File.ReadAllText(_path), Json) ?? [];
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            _off = [];
-        }
+        _off = _file?.Read<Dictionary<string, List<string>>>(Json) ?? [];
     }
 
-    private void Save()
-    {
-        if (_path is null) return;
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-            File.WriteAllText(_path, JsonSerializer.Serialize(_off, Json));
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-        }
-    }
+    private void Save() => _file?.Write(_off, Json);
 
     public IReadOnlySet<string> Off(string station)
     {

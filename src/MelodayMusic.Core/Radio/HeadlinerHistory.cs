@@ -8,7 +8,7 @@ public sealed class HeadlinerHistory
     private static readonly TimeSpan Forget = TimeSpan.FromDays(7);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    private readonly string? _path;
+    private readonly SavedFile? _file;
     private readonly object _gate = new();
     private Dictionary<string, DateTimeOffset> _featured = [];
     private bool _loaded;
@@ -17,7 +17,7 @@ public sealed class HeadlinerHistory
 
     public HeadlinerHistory(string? path = null, TimeSpan? rest = null)
     {
-        _path = path;
+        _file = path is null ? null : new SavedFile(path);
         _rest = rest ?? Rest;
     }
 
@@ -25,15 +25,7 @@ public sealed class HeadlinerHistory
     {
         if (_loaded) return;
         _loaded = true;
-        if (_path is null || !File.Exists(_path)) return;
-        try
-        {
-            _featured = JsonSerializer.Deserialize<Dictionary<string, DateTimeOffset>>(File.ReadAllText(_path), Json) ?? [];
-        }
-        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
-        {
-            _featured = [];
-        }
+        _featured = _file?.Read<Dictionary<string, DateTimeOffset>>(Json) ?? [];
     }
 
     public IReadOnlySet<string> Rested(DateTimeOffset now)
@@ -52,15 +44,7 @@ public sealed class HeadlinerHistory
             EnsureLoaded();
             foreach (var artist in artists) _featured[artist] = now;
             foreach (var old in _featured.Where(p => now - p.Value > Forget).Select(p => p.Key).ToList()) _featured.Remove(old);
-            if (_path is null) return;
-            try
-            {
-                Directory.CreateDirectory(Path.GetDirectoryName(_path)!);
-                File.WriteAllText(_path, JsonSerializer.Serialize(_featured, Json));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-            }
+            _file?.Write(_featured, Json);
         }
     }
 }
