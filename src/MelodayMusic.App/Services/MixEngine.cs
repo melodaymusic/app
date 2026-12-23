@@ -116,7 +116,7 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
 
     public event EventHandler<EngineState>? StateChanged;
     public event EventHandler? MediaEnded;
-    public event EventHandler<string>? MediaFailed { add { } remove { } }
+    public event EventHandler<string>? MediaFailed;
     public event EventHandler<SystemMediaCommand>? SystemCommand { add { } remove { } }
 
     public event EventHandler? MixStarted;
@@ -653,7 +653,11 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
             var got = deck.Read(_scratch, frames);
             Add(buffer, offset, frames);
             if (_levels.Active) _levels.Add(_scratch, frames * Channels, outgoing: false);
-            if (deck.Ended) _dispatcher.TryEnqueue(OnCurrentEnded);
+            if (deck.Ended && !deck.EndReported)
+            {
+                deck.EndReported = true;
+                _dispatcher.TryEnqueue(OnCurrentEnded);
+            }
             if (got < frames && _mix is null && !deck.Ended && !deck.DecoderDone) return got;
         }
         if (_levels.Active) _levels.Advance(frames, _rate, Channels);
@@ -729,11 +733,32 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
     {
         if (_current is not { Ended: true } || _endRaised) return;
         _log.LogDebug("Song ended in the mixer at {At:0.000} s ({State})", _current.ContentSeconds, _current.Describe());
+        if (_current.Failure is { } failure)
+        {
+            OnCurrentFailed(failure);
+            return;
+        }
         _endRaised = true;
         _playing = false;
         SetState(EngineState.Ended);
         MediaEnded?.Invoke(this, EventArgs.Empty);
         _endRaised = false;
+    }
+
+    private void OnCurrentFailed(string failure)
+    {
+        lock (_gate)
+        {
+            // Before the handover the outgoing song is still the one playing, so it carries on without the mix.
+            if (!_handedOver && _outgoing is not null)
+            {
+                UndoMixLocked("called off: the next song stopped loading");
+                return;
+            }
+        }
+        _playing = false;
+        SetState(EngineState.Failed);
+        MediaFailed?.Invoke(this, failure);
     }
 
     private void SetState(EngineState state)
@@ -786,6 +811,10 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
         public TimeSpan Duration => _reader.TotalTime;
         public bool CanSeek => _reader.CanSeek;
         public bool Ended { get; private set; }
+        public bool EndReported { get; set; }
+
+        // Why decoding stopped early, or null while it's fine. What was already buffered still plays.
+        public string? Failure { get; private set; }
 
         public static async Task<Deck?> OpenAsync(Uri source, TimeSpan start, int rate, double level, ILogger log, CancellationToken ct)
         {
@@ -807,6 +836,7 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
                 deck.StartDecoding();
                 for (var i = 0; i < 200 && !deck.HasStarted; i++) await Task.Delay(15, ct);
                 ct.ThrowIfCancellationRequested();
+                if (deck.Failure is { } failure) throw new IOException(failure);
                 return deck;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
@@ -885,6 +915,7 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
             catch (Exception ex)
             {
                 if (!_stop.IsCancellationRequested) _log.LogWarning("The mixer stopped decoding a song: {Message}", ex.Message);
+                Failure = ex.Message;
                 _decoderDone = true;
             }
         }
@@ -928,8 +959,10 @@ public sealed class MixEngine : IPlaybackEngine, IMMNotificationClient
             }
             Voice.Reset(position.TotalSeconds);
             Ended = false;
+            EndReported = false;
             _seekTo = position;
-            _decoderDone = false;
+            // After a failure nothing is decoding any more, so the song ends here and is reported as interrupted.
+            _decoderDone = Failure is not null;
             _wake.Release();
         }
 
