@@ -20,12 +20,14 @@ public sealed partial class PlexHttp
 
     public PlexClientIdentity Identity => _identity;
 
+    internal TimeSpan StallLimit { get; init; } = TimeSpan.FromSeconds(30);
+
     public async Task<T> SendJsonAsync<T>(HttpMethod method, Uri uri, string? token, CancellationToken ct, TimeSpan? timeout = null, HttpContent? content = null)
     {
         using var response = await SendAsync(method, uri, token, ct, timeout, content).ConfigureAwait(false);
         try
         {
-            await using var body = await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false);
+            await using var body = await OpenBodyAsync(response, ct).ConfigureAwait(false);
             var result = await JsonSerializer.DeserializeAsync<T>(body, PlexJson.Options, ct).ConfigureAwait(false);
             return result ?? throw new PlexApiException($"Empty response from {Redact(uri)}");
         }
@@ -34,6 +36,35 @@ public sealed partial class PlexHttp
             _log.LogError(ex, "Malformed JSON from {Uri}", Redact(uri));
             throw new PlexApiException("Plex returned a response Meloday Music could not read.", response.StatusCode, ex);
         }
+        catch (Exception ex) when (ex is IOException or HttpRequestException && !ct.IsCancellationRequested)
+        {
+            throw Interrupted(uri, ex);
+        }
+    }
+
+    public async Task<byte[]> SendForBytesAsync(HttpMethod method, Uri uri, string? token, CancellationToken ct, TimeSpan? timeout = null)
+    {
+        using var response = await SendAsync(method, uri, token, ct, timeout).ConfigureAwait(false);
+        try
+        {
+            await using var body = await OpenBodyAsync(response, ct).ConfigureAwait(false);
+            using var bytes = new MemoryStream();
+            await body.CopyToAsync(bytes, ct).ConfigureAwait(false);
+            return bytes.ToArray();
+        }
+        catch (Exception ex) when (ex is IOException or HttpRequestException && !ct.IsCancellationRequested)
+        {
+            throw Interrupted(uri, ex);
+        }
+    }
+
+    private async Task<Stream> OpenBodyAsync(HttpResponseMessage response, CancellationToken ct) =>
+        new StallTimeoutStream(await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false), StallLimit);
+
+    private PlexUnreachableException Interrupted(Uri uri, Exception ex)
+    {
+        _log.LogWarning("Reply interrupted: {Uri}: {Message}", Redact(uri), ex.Message);
+        return new PlexUnreachableException($"The connection to {uri.Host} was interrupted.", ex);
     }
 
     public async Task SendAndForgetBodyAsync(HttpMethod method, Uri uri, string? token, CancellationToken ct, TimeSpan? timeout = null, HttpContent? content = null)
@@ -72,8 +103,8 @@ public sealed partial class PlexHttp
 
         var status = response.StatusCode;
         string snippet = string.Empty;
-        try { snippet = (await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false)).Trim(); }
-        catch (Exception ex) when (ex is HttpRequestException or IOException) { }
+        try { snippet = (await response.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false)).Trim(); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or OperationCanceledException && !ct.IsCancellationRequested) { }
         snippet = Redact(snippet);
         if (snippet.Length > 300) snippet = snippet[..300];
         response.Dispose();

@@ -34,6 +34,8 @@ public sealed class DownloadManager
     private readonly SemaphoreSlim _saveGate = new(1, 1);
     private int _running;
 
+    internal TimeSpan StallLimit { get; init; } = TimeSpan.FromSeconds(60);
+
     private sealed record Request(Track Track, PlexServerClient Client, string Key);
 
     public DownloadManager(string folder, Func<PlexServerClient?> client, HttpClient http,
@@ -134,10 +136,11 @@ public sealed class DownloadManager
             Directory.CreateDirectory(_folder);
             var path = Path.Combine(_folder, name);
             var temp = path + ".part";
-            using (var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).ConfigureAwait(false))
+            using (var reply = new CancellationTokenSource(StallLimit))
+            using (var response = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, reply.Token).ConfigureAwait(false))
             {
                 response.EnsureSuccessStatusCode();
-                await using var source = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                await using var source = new StallTimeoutStream(await response.Content.ReadAsStreamAsync().ConfigureAwait(false), StallLimit);
                 await using var target = File.Create(temp);
                 await source.CopyToAsync(target).ConfigureAwait(false);
             }

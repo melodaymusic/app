@@ -11,6 +11,8 @@ public sealed partial class LrcLibClient
     private readonly HttpClient _http;
     private readonly string _userAgent;
 
+    internal TimeSpan Timeout { get; init; } = TimeSpan.FromSeconds(20);
+
     public LrcLibClient(HttpClient http, string version)
     {
         _http = http;
@@ -86,10 +88,12 @@ public sealed partial class LrcLibClient
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(Base, path));
         request.Headers.UserAgent.ParseAdd(_userAgent);
-        using var response = await _http.SendAsync(request, ct).ConfigureAwait(false);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(Timeout);
+        using var response = await _http.SendAsync(request, timeout.Token).ConfigureAwait(false);
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
         response.EnsureSuccessStatusCode();
-        var body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        var body = await response.Content.ReadAsStringAsync(timeout.Token).ConfigureAwait(false);
         return JsonSerializer.Deserialize<T>(body, Json);
     }
 

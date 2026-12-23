@@ -174,8 +174,7 @@ public sealed class PlexTvClient
 
     private async Task<string> ReadAsync(HttpMethod method, Uri uri, string token, CancellationToken ct)
     {
-        using var response = await _http.SendAsync(method, uri, token, ct).ConfigureAwait(false);
-        return await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+        return System.Text.Encoding.UTF8.GetString(await _http.SendForBytesAsync(method, uri, token, ct).ConfigureAwait(false));
     }
 
     public async Task PublishPlayerAsync(string token, IEnumerable<Uri> connections, CancellationToken ct = default)

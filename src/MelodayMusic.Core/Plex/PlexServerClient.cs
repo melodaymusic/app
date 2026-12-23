@@ -700,10 +700,10 @@ public sealed class PlexServerClient
             .ToList();
     }
 
-    public async Task<byte[]> GetImageBytesAsync(string path, CancellationToken ct = default)
+    public Task<byte[]> GetImageBytesAsync(string path, CancellationToken ct = default)
     {
-        using var response = await _http.SendAsync(HttpMethod.Get, Build(path), Token, ct, TimeSpan.FromSeconds(30)).ConfigureAwait(false);
-        return await response.Content.ReadAsByteArrayAsync(ct).ConfigureAwait(false);
+        var uri = Build(path);
+        return _http.SendForBytesAsync(HttpMethod.Get, uri, Token, ct, TimeSpan.FromSeconds(30));
     }
 
     public async Task SelectArtworkAsync(string ratingKey, ArtworkKind kind, ArtworkOption option, CancellationToken ct = default)
@@ -924,7 +924,8 @@ public sealed class PlexServerClient
         var partKey = track.Media?.PartKey;
         if (string.IsNullOrEmpty(partKey)) return null;
         var sep = partKey.Contains('?') ? '&' : '?';
-        return new Uri(BaseUri, partKey.TrimStart('/') + sep + _http.Identity.ToQueryString(Token));
+        var uri = new Uri(BaseUri, partKey.TrimStart('/'));
+        return new Uri(uri.AbsoluteUri + sep + _http.Identity.ToQueryString(Token));
     }
 
     public Uri BuildTranscodeUri(Track track, int bitrateKbps, string sessionId, long offsetMs = 0)
