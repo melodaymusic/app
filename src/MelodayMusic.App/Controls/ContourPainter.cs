@@ -2,7 +2,6 @@ using System.Numerics;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Brushes;
 using Microsoft.Graphics.Canvas.Geometry;
-using Windows.UI;
 
 namespace MelodayMusic.Controls;
 
@@ -40,7 +39,7 @@ internal sealed class ContourPainter : IVisualPainter
             var y = (i % 2 == 0 ? 0.33f : 0.68f) + 0.34f * (VisualNoise.At(_drift * 1.1f, i, 61) - 0.5f);
             _summit[i] = new(x * w, y * h);
             var reach = m * (0.3f + 0.2f * _height[i]);
-            using var glow = new CanvasRadialGradientBrush(ds, VisualPalette.With(Shade(p, i / (float)(Summits - 1)), 0.08 + 0.42 * _height[i]), VisualPalette.With(p.Main, 0))
+            using var glow = new CanvasRadialGradientBrush(ds, VisualPalette.With(p.Along(i / (float)(Summits - 1)), 0.08 + 0.42 * _height[i]), VisualPalette.With(p.Main, 0))
                 { Center = _summit[i], RadiusX = reach, RadiusY = reach };
             ds.FillCircle(_summit[i], reach, glow);
         }
@@ -58,7 +57,7 @@ internal sealed class ContourPainter : IVisualPainter
             paths[i].Dispose();
             var up = i / (float)(Heights - 1);
             var main = i % 4 == 0;
-            ds.DrawGeometry(line, VisualPalette.With(Shade(p, Math.Min(1, up * 1.5f)), (main ? 0.8 : 0.5) + 0.2 * up), m * (main ? 0.0038f : 0.002f));
+            ds.DrawGeometry(line, VisualPalette.With(p.Along(Math.Min(1, up * 1.5f)), (main ? 0.8 : 0.5) + 0.2 * up), m * (main ? 0.0038f : 0.002f));
         }
     }
 
@@ -110,11 +109,5 @@ internal sealed class ContourPainter : IVisualPainter
                 }
             }
         }
-    }
-
-    private static Color Shade(VisualPalette p, float at)
-    {
-        var i = Math.Min((int)(at * 3), 2);
-        return VisualPalette.Mix(p.Tone(i), p.Tone(i + 1), at * 3 - i);
     }
 }

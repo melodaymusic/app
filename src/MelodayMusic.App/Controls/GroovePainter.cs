@@ -74,7 +74,7 @@ internal sealed class GroovePainter : IVisualPainter
         {
             using var marks = CanvasGeometry.CreatePath(builders[i]);
             builders[i].Dispose();
-            var colour = i == 0 ? VisualPalette.With(p.Tone(1), 0.22) : Shade(p, (i - 1) / (float)(Shades - 1));
+            var colour = i == 0 ? VisualPalette.With(p.Tone(1), 0.22) : p.Along((i - 1) / (float)(Shades - 1));
             ds.DrawGeometry(marks, colour, i == 0 ? stroke * 0.6f : stroke, _round);
         }
 
@@ -138,10 +138,4 @@ internal sealed class GroovePainter : IVisualPainter
     private static float Radius(float mark) => MathF.Sqrt(Outer * Outer - (Outer * Outer - Inner * Inner) * mark / Marks);
 
     private static float Angle(float mark) => MathF.Tau * Turns * (Outer - Radius(mark)) / (Outer - Inner);
-
-    private static Windows.UI.Color Shade(VisualPalette p, float at)
-    {
-        var i = Math.Min((int)(at * 3), 2);
-        return VisualPalette.Mix(p.Tone(i), p.Tone(i + 1), at * 3 - i);
-    }
 }

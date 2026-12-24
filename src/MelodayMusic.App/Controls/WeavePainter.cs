@@ -10,14 +10,10 @@ namespace MelodayMusic.Controls;
 /// </summary>
 internal sealed class WeavePainter : IVisualPainter
 {
-    private const int Ribbons = 17, Samples = 90, PerCrossing = 6;
-    private const float SampleSeconds = 1 / 60f, Travel = 1.1f, Tilt = -0.32f;
+    private const int Ribbons = 17, PerCrossing = 6;
+    private const float Travel = 1.1f, Tilt = -0.32f;
 
-    private readonly BandFollower _sound = new(Ribbons + 1);
-    private readonly float[,] _past = new float[Ribbons + 1, Samples];
-    private readonly float[] _level = new float[Ribbons + 1];
-    private int _head;
-    private float _since;
+    private readonly BandTrail _sound = new(Ribbons + 1, Travel);
     private double _last = -1;
 
     public void Draw(CanvasDrawingSession ds, VisualInput v, float w, float h)
@@ -25,14 +21,7 @@ internal sealed class WeavePainter : IVisualPainter
         var (p, t) = (v.Palette, v.Time);
         var dt = (float)(_last < 0 ? 1 / 60.0 : Math.Clamp(t - _last, 0.001, 0.1));
         _last = t;
-        _sound.Update(v.Sound.Bands, Ribbons + 1, dt);
-        for (var i = 0; i <= Ribbons; i++)
-            _level[i] += (_sound[i] - _level[i]) * (1 - MathF.Exp(-dt / (_sound[i] > _level[i] ? 0.05f : 0.2f)));
-        for (_since += dt; _since >= SampleSeconds; _since -= SampleSeconds)
-        {
-            _head = (_head + 1) % Samples;
-            for (var i = 0; i <= Ribbons; i++) _past[i, _head] = _level[i];
-        }
+        _sound.Update(v.Sound.Bands, dt);
 
         ds.FillRectangle(0, 0, w, h, p.Back);
         // Wide enough that the tilted cloth still covers the corners.
@@ -73,7 +62,7 @@ internal sealed class WeavePainter : IVisualPainter
         using var shade = CanvasGeometry.CreatePath(shadow);
         using var gap = CanvasGeometry.CreatePath(edge);
         using var ribbon = CanvasGeometry.CreatePath(body);
-        var level = _level[band];
+        var level = _sound[band];
         var colour = p.Tone((across ? 2 : 0) + i % 2);
         ds.FillGeometry(shade, VisualPalette.With(p.Back, 0.45));
         ds.FillGeometry(gap, p.Back);
@@ -88,21 +77,11 @@ internal sealed class WeavePainter : IVisualPainter
             void Point(int s, int side)
             {
                 var along = from + (to - from) * s / steps;
-                var half = (0.2f + 0.27f * Past(band, Math.Abs(along) / middle * Travel) + margin) * side;
+                var half = (0.2f + 0.27f * _sound.Ago(band, Math.Abs(along) / middle * Travel) + margin) * side;
                 var at = (across ? new Vector2(along, i - middle + half) : new Vector2(i - middle + half, along)) * pitch;
                 if (s == 0 && side == 1) path.BeginFigure(at);
                 else path.AddLine(at);
             }
         }
-    }
-
-    /// <summary>A band's level some seconds ago, read between samples so that swells glide.</summary>
-    private float Past(int band, float seconds)
-    {
-        var at = Math.Clamp((seconds + _since) / SampleSeconds, 0, Samples - 2);
-        var i = (int)at;
-        var newer = _past[band, (_head - i + Samples) % Samples];
-        var older = _past[band, (_head - i - 1 + Samples) % Samples];
-        return newer + (older - newer) * (at - i);
     }
 }

@@ -83,9 +83,7 @@ internal sealed class FlockPainter : IVisualPainter
             }
             using var wake = CanvasGeometry.CreatePath(tails);
             using var birds = CanvasGeometry.CreatePath(path);
-            var at = f / (Flocks - 1f) * 3;
-            var from = Math.Min((int)at, 2);
-            var colour = VisualPalette.Mix(p.Tone(from), p.Tone(from + 1), at - from);
+            var colour = p.Along(f / (Flocks - 1f));
             ds.DrawGeometry(wake, VisualPalette.With(colour, 0.25 + 0.2 * level), h * 0.0025f);
             ds.DrawGeometry(birds, VisualPalette.With(VisualPalette.Mix(colour, Microsoft.UI.Colors.White, 0.35 * level), 0.6 + 0.4 * level), h * (0.0035f + 0.003f * level), _round);
         }

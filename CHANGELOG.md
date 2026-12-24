@@ -3,7 +3,7 @@
 ## 0.100.4
 
 New
-- Five new visualizers: Daybreak, Groove, Contour, Weave and Flock. They take their colours from the artwork.
+- Eleven new visualizers: Daybreak, Groove, Contour, Weave, Flock, Whirl, Strings, Maze, Billow, Blocks and Echoes. They take their colours from the artwork.
 - Daybreak's sun rises and sets over the length of the song. Groove cuts a record as the song plays, so every song leaves its own pattern.
 
 ## 0.100.3
