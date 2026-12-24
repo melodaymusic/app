@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
-    <Version>0.100.2</Version>
+    <Version>0.101.0</Version>
     <MelodayLocalBuild Condition="'$(MelodayLocalBuild)' == ''">true</MelodayLocalBuild>
     <InformationalVersion Condition="'$(MelodayLocalBuild)' == 'true'">$(Version)-local</InformationalVersion>
     <Copyright>Copyright © 2026 Meloday Music</Copyright>

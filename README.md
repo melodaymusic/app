@@ -148,10 +148,10 @@ To build the per-user installer, written to `artifacts/final/`:
 
 ### Releases
 
-Every push to `main` that changes the app is built, tested and released by
-[GitHub Actions](.github/workflows/ci.yml). The release notes are the lines added to `CHANGELOG.md` since
-the last release. Raise `<Version>` in `Directory.Build.props` for a bigger release; otherwise the last
-number goes up by one.
+Every push to `main` is built and tested by [GitHub Actions](.github/workflows/ci.yml), which also leaves an
+installer to try. To release, run that workflow on `main` with the release box ticked. The release notes are
+the lines added to `CHANGELOG.md` since the last release. Raise `<Version>` in `Directory.Build.props` for a
+bigger release; otherwise the last number goes up by one.
 
 ## Repository layout
 

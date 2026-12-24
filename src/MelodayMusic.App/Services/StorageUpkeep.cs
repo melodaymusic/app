@@ -70,7 +70,7 @@ public sealed partial class StorageUpkeep
             freed += RemoveOldDrawings();
             // Covers were once drawn in layers kept here; nothing has read this folder since 0.98.0.
             freed += StorageJanitor.RemoveFolder(Path.Combine(CoversFolder, "shapes"));
-            // Lyrics were kept here by song id alone until 0.100.3.
+            // Lyrics were kept here by song id alone until 0.101.0.
             freed += StorageJanitor.RemoveFolder(Path.Combine(AppPaths.Cache, "lyrics"));
             if (freed > 0) _log.LogInformation("Storage: cleared {Size} of old cached files", Helpers.Format.Bytes(freed));
         }

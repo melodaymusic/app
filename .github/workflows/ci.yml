@@ -1,4 +1,5 @@
-# Every push and pull request is built and tested. A push to main that changes the app is then released.
+# Every push to main and pull request is built and tested, and leaves an installer to try.
+# Nothing is released until someone starts this workflow by hand on main and ticks the release box.
 name: Build and release
 
 on:
@@ -6,6 +7,12 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release to everyone
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,10 +53,10 @@ jobs:
       - name: Test
         run: dotnet test MelodayMusic.sln -c Release -p:Platform=x64 --no-build --no-restore
 
-  # A pull request leaves an installer to try. It isn't a release, so Meloday never offers it as an update.
+  # An installer to try. It isn't a release, so Meloday never offers it as an update.
   test-installer:
     needs: build
-    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: windows-latest
     timeout-minutes: 45
 
@@ -65,7 +72,9 @@ jobs:
         shell: pwsh
         run: |
           $last = git tag --list 'v*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | ForEach-Object { [version]$_.Substring(1) } | Sort-Object | Select-Object -Last 1
-          "version=$($last.Major).$($last.Minor).$($last.Build + 1)-test" >> $env:GITHUB_OUTPUT
+          $version = [version]([xml](Get-Content Directory.Build.props)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
+          if ($version -le $last) { $version = [version]::new($last.Major, $last.Minor, $last.Build + 1) }
+          "version=$version-test" >> $env:GITHUB_OUTPUT
 
       - name: Set up .NET 9
         uses: actions/setup-dotnet@v4
@@ -101,7 +110,7 @@ jobs:
 
   release:
     needs: build
-    if: github.event_name == 'push'
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
     runs-on: windows-latest
     timeout-minutes: 45
     permissions:
@@ -117,7 +126,7 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The version in Directory.Build.props is used once. Later pushes count up from the last release until it's raised again.
+      # The version in Directory.Build.props is used once. Later releases count up from the last release until it's raised again.
       - name: Choose the version
         id: version
         shell: pwsh

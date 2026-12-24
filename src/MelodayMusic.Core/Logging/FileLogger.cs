@@ -80,10 +80,10 @@ public sealed class FileLoggerProvider : ILoggerProvider
         }
     }
 
-    // Logs from before 0.100.3 left out less, so they go once.
+    // Logs from before 0.101.0 left out less, so they go once.
     private void ClearOlder()
     {
-        var done = Path.Combine(_directory, "cleared-0.100.3");
+        var done = Path.Combine(_directory, "cleared-0.101.0");
         try
         {
             if (File.Exists(done)) return;
