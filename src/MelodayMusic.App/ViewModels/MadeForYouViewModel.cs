@@ -121,8 +121,15 @@ public sealed partial class MadeForYouViewModel : ViewModelBase
         Add("made.weekly", "Your Week", "What you can't stop playing, old favourites you haven't heard in a while, and songs you've never played. New every Monday",
             Take(_made.On(PlaylistShelf.Rotation), 3));
 
+        var birthday = _made.On(PlaylistShelf.Birthday);
         Add("made.birthday", "Your Stars and Years", "Your sign, the zodiac season and the years that shaped your music, from your birthday. New every Monday",
-            Take(_made.On(PlaylistShelf.Birthday), BirthdayPlaylists.Ids.Count));
+            Take(birthday.Where(p => !GrowingUp.Is(p.RatingKey)), BirthdayPlaylists.Ids.Count));
+
+        AddShelf("made.growing", "Growing Up", "Your generation's party songs, your first crush, your first car: songs from the years you lived them. New every Monday",
+            birthday.Where(p => GrowingUp.Is(p.RatingKey)).ToList());
+
+        AddShelf("made.scenes", "Your Scenes", "Playlists for the corners of music you play most. Everyone gets different ones. New every Monday",
+            _made.On(PlaylistShelf.Scene));
 
         Add("made.artists", "More for You", "Built around the artists you play most",
             Take(artistMixes, 10));

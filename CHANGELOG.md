@@ -1,18 +1,17 @@
 # Changelog
 
-## 0.100.4
+## 0.101.0
 
 New
 - Eleven new visualizers: Daybreak, Groove, Contour, Weave, Flock, Whirl, Strings, Maze, Billow, Blocks and Echoes. They take their colours from the artwork.
 - Daybreak's sun rises and sets over the length of the song. Groove cuts a record as the song plays, so every song leaves its own pattern.
-
-## 0.100.3
-
-New
+- Growing Up, a shelf in Made for You with up to 14 playlists made from your birthday. There's a party playlist for your generation (Millennial Party, Gen X Party and so on), plus School Disco, First Crush, First Car, Big Nights Out and more, each with songs from the years you were that age. Like the other birthday playlists, they're made on this PC.
+- Your Scenes, a shelf of playlists for the corners of music you play most, from Emo Phase and Boom Bap to Yacht Club and Bossa Evenings. There are more than 80, and you only see the ones that match what you listen to, up to 16 at a time.
 - Made by Meloday playlists can be scheduled on Pulse. They're at the top of the Playlists list in Add to Pulse, and each airing plays that week's edition.
 - Search finds radio stations, mixes and Meloday's own playlists by name, alongside your library.
 
 Changed
+- Birthday playlists leave out best-ofs, remasters and live albums, since their year isn't when the song came out.
 - The Meloday mark on generated covers adjusts to what's behind it. Where it would fade into the picture, it moves to a lighter or deeper shade of its own colour, just far enough to show without standing out.
 - Radio covers that are too pale for white text take a deeper shade of their colour, so the name and Radio label stay white and easy to read.
 - Radio cover photos sit in the centre inside three thin rings, in a shade picked from the cover's colour.

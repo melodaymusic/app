@@ -66,7 +66,9 @@ and go easy on me, I'm still learning.
   listening and given its own cover. You choose the hours each part starts, and it can be saved to your
   Plex server as a single playlist that updates in place.
 - Made for You: daily mixes of about 30 songs based on what you play, plus mood, energy and
-  moment playlists and Genre Essentials, refreshed every Monday.
+  moment playlists and Genre Essentials, refreshed every Monday. Your Scenes adds playlists for the
+  kinds of music you play most, and if you add your birthday, Growing Up has songs from the years
+  you lived them.
 - Live stations that keep playing while you're away, so tuning in joins mid-song. Meloday Pulse
   runs a daily schedule of programs, and you can add your own in the Pulse Guide.
 - Radio from any song, album, artist, genre, style, mood or decade.

@@ -931,7 +931,7 @@
                             <controls:LucideIcon Icon="Calendar" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="Birthday" Style="{StaticResource MelodayBodyText}" />
-                                <TextBlock Text="Meloday makes playlists from it in Made for You: your sign, the zodiac season, your birthday week and the years that shaped your music."
+                                <TextBlock Text="Meloday makes playlists from it in Made for You: your sign, the zodiac season, your birthday week, the years that shaped your music and your generation's party songs."
                                            Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
                             </StackPanel>
                             <CalendarDatePicker x:Name="BirthdayPicker" Grid.Column="2" Date="{x:Bind ViewModel.Birthday, Mode=OneWay}" MinWidth="160" VerticalAlignment="Center"
@@ -943,7 +943,7 @@
                             <controls:LucideIcon Icon="Lock" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="Where it goes" Style="{StaticResource MelodayBodyText}" />
-                                <TextBlock Text="It's saved only on this PC, encrypted to your Windows account. Meloday never sends it to Plex or any other service, or writes it to logs. Some playlist names and descriptions come from it, like &#x201C;Scorpio&#x201D; or &#x201C;Class of 2010&#x201D;, and those go along when you keep one of these playlists on Plex, save a copy or share it."
+                                <TextBlock Text="It's saved only on this PC, encrypted to your Windows account. Meloday never sends it to Plex or any other service, or writes it to logs. Some playlist names and descriptions come from it, like &#x201C;Scorpio&#x201D;, &#x201C;Class of 2010&#x201D; or &#x201C;Millennial Party&#x201D;, and those go along when you keep one of these playlists on Plex, save a copy or share it."
                                            Style="{StaticResource MelodaySecondaryText}" TextWrapping="WrapWholeWords" />
                             </StackPanel>
                             <Button Grid.Column="2" Content="Remove Birthday" Style="{StaticResource MelodaySecondaryButtonStyle}" Command="{x:Bind ViewModel.RemoveBirthdayCommand}"

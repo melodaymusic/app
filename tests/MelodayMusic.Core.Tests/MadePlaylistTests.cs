@@ -159,4 +159,12 @@ public class MadePlaylistTests
         Assert.Equal(MadePlaylists.Seed(recipe, new DateOnly(2026, 10, 12)), MadePlaylists.Seed(recipe, new DateOnly(2026, 10, 12)));
         Assert.NotEqual(MadePlaylists.Seed(recipe, new DateOnly(2026, 10, 12)), MadePlaylists.Seed(recipe, new DateOnly(2026, 10, 19)));
     }
+
+    [Fact]
+    public void A_strict_pool_stays_empty_rather_than_take_sounds_the_list_avoids()
+    {
+        var library = Enumerable.Range(0, 40).Select(i => Song("s" + i, "Artist " + i, (0, 1f), (2, 1f))).ToList();
+        Assert.NotEmpty(MadePlaylists.Pool(Wake, library, Vocabulary(), null));
+        Assert.Empty(MadePlaylists.Pool(Wake, library, Vocabulary(), null, strict: true));
+    }
 }
