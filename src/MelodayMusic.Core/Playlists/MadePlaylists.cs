@@ -17,6 +17,7 @@ public enum PlaylistShelf
     Rotation,
     Birthday,
     Weather,
+    Scene,
 }
 
 public sealed record PlaylistRecipe(string Id, string Title, string Description, IReadOnlyList<(string Word, double Weight)> Wants,
@@ -208,6 +209,7 @@ public static class MadePlaylists
         IsKey(ratingKey) ? Recipes.FirstOrDefault(r => r.Id == ratingKey![KeyPrefix.Length..])
             ?? Rotations.Recipes.FirstOrDefault(r => r.Id == ratingKey![KeyPrefix.Length..])
             ?? GenreEssentials.RecipeOf(ratingKey![KeyPrefix.Length..])
+            ?? Scenes.RecipeOf(ratingKey![KeyPrefix.Length..])
             ?? BirthdayPlaylists.RecipeOf(ratingKey![KeyPrefix.Length..])
             ?? Weather.WeatherPlaylists.RecipeOf(ratingKey![KeyPrefix.Length..]) : null;
 
@@ -223,8 +225,10 @@ public static class MadePlaylists
     public static IReadOnlyList<SoundTerm> Avoided(PlaylistRecipe recipe, SoundVocabulary vocabulary) =>
         recipe.Avoid.Select(vocabulary.Find).OfType<SoundTerm>().ToList();
 
+    /// <summary>The songs that sound like a playlist. Strict gives nothing rather than letting in sounds it avoids.</summary>
     public static IReadOnlyList<(PlaylistCandidate<T> Candidate, double Fit)> Pool<T>(PlaylistRecipe recipe, IReadOnlyList<PlaylistCandidate<T>> library,
-        SoundVocabulary vocabulary, SoundCalibration? calibration, IReadOnlySet<string>? exclude = null, CancellationToken ct = default)
+        SoundVocabulary vocabulary, SoundCalibration? calibration, IReadOnlySet<string>? exclude = null, CancellationToken ct = default,
+        bool strict = false)
     {
         var wants = Words(recipe, vocabulary);
         if (wants.Count == 0) return [];
@@ -248,6 +252,7 @@ public static class MadePlaylists
             var kept = measured.Where(m => m.Worst <= limit).Take(PoolSize).ToList();
             if (kept.Count >= Smallest * 2) return kept.Select(m => (byKey[m.Key], m.Fit)).ToList();
         }
+        if (strict) return [];
         return measured.OrderBy(m => m.Worst).Take(PoolSize).OrderByDescending(m => m.Fit).Select(m => (byKey[m.Key], m.Fit)).ToList();
     }
 
@@ -306,6 +311,7 @@ public static class MadePlaylists
         PlaylistShelf.Rotation => 4,
         PlaylistShelf.Birthday => 5,
         PlaylistShelf.Weather => 6,
+        PlaylistShelf.Scene => 7,
         _ => 2,
     };
 

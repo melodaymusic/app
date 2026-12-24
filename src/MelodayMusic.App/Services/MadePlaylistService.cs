@@ -17,7 +17,7 @@ namespace MelodayMusic.Services;
 public sealed class MadePlaylistService : IDisposable
 {
     private const int Minimum = 300;
-    private const int RecipesVersion = 4;
+    private const int RecipesVersion = 5;
     private static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(30);
 
     private sealed class State
@@ -44,6 +44,7 @@ public sealed class MadePlaylistService : IDisposable
     {
         public string Week { get; set; } = string.Empty;
         public string Season { get; set; } = string.Empty;
+        public int Recipes { get; set; }
         public DateTimeOffset BuiltAt { get; set; }
         public Dictionary<string, List<string>> Tracks { get; set; } = [];
         public HashSet<string> Widened { get; set; } = [];
@@ -331,6 +332,7 @@ public sealed class MadePlaylistService : IDisposable
             _taste.Shown(picked);
         }
         await AddGenresAsync(client, edition, disliked.Eligible, now).ConfigureAwait(false);
+        await AddScenesAsync(client, edition, library, disliked.Eligible, week, now).ConfigureAwait(false);
         if (edition.Tracks.Count == 0)
         {
             Status = _analysis.Learning
@@ -398,7 +400,8 @@ public sealed class MadePlaylistService : IDisposable
         var season = Zodiac.Of(DateOnly.FromDateTime(now.DateTime)).Name;
         BirthdayEdition? edition;
         lock (_state) _state.Birthday.TryGetValue(scope, out edition);
-        if (!force && edition is not null && edition.Week == week && edition.Season == season) return false;
+        if (!force && edition is not null && edition.Week == week && edition.Season == season
+            && edition.Recipes == RecipesVersion) return false;
         try
         {
             var made = await BuildBirthdayAsync(client, birthday, now).ConfigureAwait(false);
@@ -429,7 +432,7 @@ public sealed class MadePlaylistService : IDisposable
         var library = await Task.Run(() => Candidates(snapshot, disliked.Eligible)).ConfigureAwait(false);
         var today = DateOnly.FromDateTime(now.DateTime);
         var week = MadePlaylists.WeekOf(now);
-        var edition = new BirthdayEdition { Week = week.ToString("yyyy-MM-dd"), Season = Zodiac.Of(today).Name, BuiltAt = now };
+        var edition = new BirthdayEdition { Week = week.ToString("yyyy-MM-dd"), Season = Zodiac.Of(today).Name, Recipes = RecipesVersion, BuiltAt = now };
         var used = new HashSet<string>(StringComparer.Ordinal);
         // Your taste leads: what you play, rate, skip and come back to, and what you usually play at this time of day. The sign or
         // the years only decide which songs are in the running, and for the year lists taste counts for even more than the year.
@@ -440,7 +443,9 @@ public sealed class MadePlaylistService : IDisposable
             var (pool, widened) = await Task.Run(() =>
             {
                 if (!plan.ByYear) return (MadePlaylists.Pool(plan.Recipe, library, vocabulary, calibration, used), false);
-                var years = BirthdayPlaylists.YearPool(plan, library.Where(c => !used.Contains(c.Key)).ToList(), t => t.Year, out var wide);
+                var years = BirthdayPlaylists.YearPool(plan, library.Where(c => !used.Contains(c.Key)).ToList(), ReleaseYears.Of, out var wide);
+                if (plan.BySound)
+                    return (MadePlaylists.Pool(plan.Recipe, years.Select(p => p.Candidate).ToList(), vocabulary, calibration, strict: true), wide);
                 // A span of years can hold thousands of songs; keep the few hundred that suit you best before asking Plex for them.
                 var random = new Random(seed);
                 var top = years.Select(p => (p, Rank: p.Fit + YearTaste * Score(p.Candidate.Item) + 0.3 * random.NextDouble()))
@@ -454,7 +459,7 @@ public sealed class MadePlaylistService : IDisposable
                 .Select(p => (Candidate: p.Candidate with { Item = fresh.GetValueOrDefault(p.Candidate.Key) ?? p.Candidate.Item }, p.Fit))
                 .Where(p => fresh.ContainsKey(p.Candidate.Key) && disliked.Eligible(p.Candidate.Item))
                 .ToList();
-            var picked = MadePlaylists.Pick(current, Score, seed, tasteWeight: plan.ByYear ? YearTaste : MadePlaylists.TasteWeight);
+            var picked = MadePlaylists.Pick(current, Score, seed, tasteWeight: plan.ByYear && !plan.BySound ? YearTaste : MadePlaylists.TasteWeight);
             if (picked.Count == 0) continue;
             edition.Tracks[plan.Recipe.Id] = picked.Select(t => t.RatingKey).ToList();
             if (widened) edition.Widened.Add(plan.Recipe.Id);
@@ -630,6 +635,56 @@ public sealed class MadePlaylistService : IDisposable
         }
     }
 
+    /// <summary>
+    /// Makes the scenes you play most (<see cref="Scenes"/>). Genres and styles come from the albums, where Plex keeps the detailed ones.
+    /// </summary>
+    private async Task AddScenesAsync(PlexServerClient client, Edition edition, IReadOnlyList<PlaylistCandidate<Track>> library,
+        Func<Track, bool> eligible, DateOnly week, DateTimeOffset now)
+    {
+        try
+        {
+            var taste = await _taste.ReadyAsync(TimeSpan.FromMinutes(1)).ConfigureAwait(false);
+            var known = library.Select(c => c.Key).ToHashSet(StringComparer.Ordinal);
+            var plays = taste.Profile.TimedPlays.Where(p => known.Contains(p.Key)).ToList();
+            if (plays.Count < Scenes.FewestPlays) return;
+
+            var albums = (await client.GetItemsAsync(library.Select(c => c.Item.AlbumRatingKey).OfType<string>()).ConfigureAwait(false)).OfType<Album>()
+                .ToDictionary(a => a.RatingKey, a => a.Genres.Concat(a.Styles).Select(GenreEssentials.Normalize).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+            var tags = library.ToDictionary(c => c.Key, c => (IReadOnlySet<string>)c.Item.Genres.Select(GenreEssentials.Normalize)
+                .Concat(albums.GetValueOrDefault(c.Item.AlbumRatingKey ?? string.Empty) ?? []).ToHashSet(StringComparer.Ordinal), StringComparer.Ordinal);
+
+            var yours = await Task.Run(() => Scenes.All
+                .Select(s => (s.Recipe, Songs: Scenes.Songs(s, library, t => tags[t.RatingKey], ReleaseYears.Of)))
+                .Where(s => s.Songs.Count >= MadePlaylists.Length)
+                .Select(s => (s.Recipe, s.Songs, Affinity: Scenes.Affinity(s.Songs.Select(c => c.Key).ToHashSet(StringComparer.Ordinal), library.Count, plays)))
+                .Where(s => s.Affinity is not null)
+                .OrderByDescending(s => s.Affinity)
+                .ToList()).ConfigureAwait(false);
+
+            var used = new HashSet<string>(StringComparer.Ordinal);
+            var made = 0;
+            foreach (var (recipe, songs, _) in yours)
+            {
+                if (made >= Scenes.Most) break;
+                var best = songs.Where(c => !used.Contains(c.Key)).OrderByDescending(c => taste.Score(c.Item, now)).Take(MadePlaylists.PoolSize).ToList();
+                var fresh = (await client.GetItemsAsync(best.Select(c => c.Key)).ConfigureAwait(false))
+                    .OfType<Track>().ToDictionary(t => t.RatingKey, StringComparer.Ordinal);
+                var pool = best.Where(c => fresh.TryGetValue(c.Key, out var track) && eligible(track))
+                    .Select(c => (Candidate: c with { Item = fresh[c.Key] }, Fit: 1.0)).ToList();
+                var picked = MadePlaylists.Pick(pool, t => taste.Score(t, now), MadePlaylists.Seed(recipe, week));
+                if (picked.Count == 0) continue;
+                edition.Tracks[recipe.Id] = picked.Select(t => t.RatingKey).ToList();
+                used.UnionWith(edition.Tracks[recipe.Id]);
+                made++;
+            }
+            _log.LogInformation("Scenes: {Made} of {Count} fit this listener", made, Scenes.All.Count);
+        }
+        catch (Exception ex) when (ex is PlexException or HttpRequestException or TaskCanceledException)
+        {
+            _log.LogInformation("Scenes: not made this time ({Message})", ex.Message);
+        }
+    }
+
     private async Task<string?> CoverAsync(PlaylistRecipe recipe, IReadOnlyList<string> keys, HashSet<string> shown)
     {
         if (GenreEssentials.CoverOf(recipe.Id) is { } genre) return await GenreCoverArt.RenderAsync(genre, _log).ConfigureAwait(false);
@@ -687,7 +742,7 @@ public sealed class MadePlaylistService : IDisposable
             }
         if (edition is not null)
         {
-            var recipes = MadePlaylists.Recipes.Concat(edition.Tracks.Keys.Select(GenreEssentials.RecipeOf).OfType<PlaylistRecipe>());
+            var recipes = MadePlaylists.Recipes.Concat(edition.Tracks.Keys.Select(id => GenreEssentials.RecipeOf(id) ?? Scenes.RecipeOf(id)).OfType<PlaylistRecipe>());
             foreach (var recipe in recipes)
             {
                 if (!edition.Tracks.TryGetValue(recipe.Id, out var keys) || keys.Count == 0) continue;
@@ -708,9 +763,12 @@ public sealed class MadePlaylistService : IDisposable
     {
         RatingKey = MadePlaylists.KeyFor(recipe),
         Title = recipe.Title,
-        Summary = recipe.Shelf == PlaylistShelf.Genre
-            ? $"{recipe.Description} Most popular first, two songs per artist at most. New every Monday."
-            : $"{recipe.Description} Made by Meloday from how your music sounds and what you love. New every Monday.",
+        Summary = recipe.Shelf switch
+        {
+            PlaylistShelf.Genre => $"{recipe.Description} Most popular first, two songs per artist at most. New every Monday.",
+            PlaylistShelf.Scene => $"{recipe.Description} It's here because you play a lot of it. New every Monday.",
+            _ => $"{recipe.Description} Made by Meloday from how your music sounds and what you love. New every Monday.",
+        },
         TrackCount = count,
         Thumb = cover,
         UpdatedAt = builtAt,

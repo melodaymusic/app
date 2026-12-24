@@ -3,14 +3,15 @@ using System.Globalization;
 namespace MelodayMusic.Core.Playlists;
 
 /// <summary>
-/// One birthday playlist as planned: a sound recipe (sign, season, birthday week), or a span of release years with how much each
-/// year counts (formative years peak in your mid-teens). Widens lets a single-year list take the years either side when that
-/// year is thin in your library.
+/// One birthday playlist as planned: a sound recipe (sign, season, birthday week), a span of release years with how much each
+/// year counts (formative years peak in your mid-teens), or both (<see cref="GrowingUp"/>).
+/// Widens lets a single-year list take the years either side when that year is thin in your library.
 /// </summary>
 public sealed record BirthdayPlan(PlaylistRecipe Recipe, int FirstYear = 0, int LastYear = 0, double PeakYear = 0, double Spread = 0,
     bool Widens = false)
 {
     public bool ByYear => FirstYear > 0;
+    public bool BySound => Recipe.Wants.Count > 0;
 
     public double Fit(int year) => Spread <= 0 ? 1 : Math.Exp(-(year - PeakYear) * (year - PeakYear) / (2 * Spread * Spread));
 }
@@ -38,7 +39,7 @@ public static class BirthdayPlaylists
         _ => null,
     };
 
-    public static IReadOnlyList<string> Ids { get; } = [Birthday, Stars, Season, Formative, ClassOf, BornIn, BeforeYourTime];
+    public static IReadOnlyList<string> Ids { get; } = [Birthday, Stars, Season, Formative, ClassOf, BornIn, BeforeYourTime, .. GrowingUp.Ids];
 
     /// <summary>The recipes as last shown, so a playlist's key finds its recipe. Empty without a birthday.</summary>
     public static IReadOnlyList<PlaylistRecipe> Current { get; private set; } = [];
@@ -107,6 +108,7 @@ public static class BirthdayPlaylists
         plans.Add(new(Recipe(BeforeYourTime, "Before Your Time",
                 $"Songs from {born - 30} to {born - 20}, the generation before you arrived, picked from the ones you love."),
             born - 30, born - 20));
+        plans.AddRange(GrowingUp.Plan(birthday, today));
         return plans;
     }
 

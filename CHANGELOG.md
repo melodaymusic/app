@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.101.0
+
+New
+- Growing Up, a shelf in Made for You with up to 14 playlists made from your birthday. There's a party playlist for your generation (Millennial Party, Gen X Party and so on), plus School Disco, First Crush, First Car, Big Nights Out and more, each with songs from the years you were that age. Like the other birthday playlists, they're made on this PC.
+- Your Scenes, a shelf of playlists for the corners of music you play most, from Emo Phase and Boom Bap to Yacht Club and Bossa Evenings. There are more than 80, and you only see the ones that match what you listen to, up to 16 at a time.
+
+Changed
+- Birthday playlists leave out best-ofs, remasters and live albums, since their year isn't when the song came out.
+
 ## 0.100.3
 
 New
