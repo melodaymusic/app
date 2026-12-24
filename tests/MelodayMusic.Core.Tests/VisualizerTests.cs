@@ -117,7 +117,7 @@ public class VisualizerTests
     [Fact]
     public void Every_picture_has_a_name_and_a_description_and_off_is_the_default()
     {
-        Assert.Equal(15, VisualizerStyles.All.Count);
+        Assert.Equal(26, VisualizerStyles.All.Count);
         Assert.Equal(Enum.GetValues<VisualizerStyle>().Distinct().OrderBy(s => s), VisualizerStyles.All.OrderBy(s => s));
         Assert.Equal(VisualizerStyle.Off, new Core.Settings.AppSettings().Visualizer);
         foreach (var style in VisualizerStyles.All)
@@ -161,7 +161,7 @@ public class VisualizerTests
     [Fact]
     public void The_pictures_are_offered_once_each_under_their_new_names()
     {
-        Assert.Equal(["Off", "Bars", "Halo", "Sun", "Pillars", "Tiles", "Light Wall", "Bloom", "Lyric Video", "Lyric Glow", "Airhandler", "Neon Space", "Spiral Artifact", "Cosmic Dust", "Molten Glass"], VisualizerStyles.All.Select(VisualizerStyles.Name));
+        Assert.Equal(["Off", "Bars", "Halo", "Sun", "Pillars", "Tiles", "Light Wall", "Bloom", "Daybreak", "Groove", "Contour", "Weave", "Flock", "Whirl", "Strings", "Maze", "Billow", "Blocks", "Echoes", "Lyric Video", "Lyric Glow", "Airhandler", "Neon Space", "Spiral Artifact", "Cosmic Dust", "Molten Glass"], VisualizerStyles.All.Select(VisualizerStyles.Name));
     }
 
     [Fact]
@@ -170,6 +170,8 @@ public class VisualizerTests
         Assert.Equal(6, (int)VisualizerStyle.LyricGlow);
         Assert.Equal([12, 15], new[] { VisualizerStyle.Pillars, VisualizerStyle.Tiles }.Select(s => (int)s));
         Assert.Equal([4, 23, 24], new[] { VisualizerStyle.Sun, VisualizerStyle.LightWall, VisualizerStyle.Bloom }.Select(s => (int)s));
+        Assert.Equal([26, 27, 28, 29, 30], new[] { VisualizerStyle.Daybreak, VisualizerStyle.Groove, VisualizerStyle.Contour, VisualizerStyle.Weave, VisualizerStyle.Flock }.Select(s => (int)s));
+        Assert.Equal([31, 32, 33, 34, 35, 36], new[] { VisualizerStyle.Whirl, VisualizerStyle.Strings, VisualizerStyle.Maze, VisualizerStyle.Billow, VisualizerStyle.Blocks, VisualizerStyle.Echoes }.Select(s => (int)s));
         var presets = VisualizerStyles.All.Where(VisualizerStyles.IsProjectM).Select(VisualizerStyles.PresetFile).ToArray();
         Assert.Equal(5, presets.Length);
         Assert.Equal(5, presets.Distinct().Count());

@@ -19,6 +19,14 @@ internal sealed record VisualPalette(Color Main, Color Light)
 
     public Color Tone(int i) => Colours.Count == 4 ? Colours[i] : i switch { 0 => Neighbour(-46), 1 => Neighbour(-20), 2 => Main, _ => Light };
 
+    /// <summary>A colour from 0 (the first tone) to 1 (the last), blended between neighbours.</summary>
+    public Color Along(double at)
+    {
+        at = Math.Clamp(at, 0, 1) * 3;
+        var i = Math.Min((int)at, 2);
+        return Mix(Tone(i), Tone(i + 1), at - i);
+    }
+
     public static VisualPalette FromTones(ArtworkTones tones)
     {
         static Color Of(uint rgb) => Color.FromArgb(255, (byte)(rgb >> 16 & 0xFF), (byte)(rgb >> 8 & 0xFF), (byte)(rgb & 0xFF));
@@ -111,6 +119,17 @@ internal static class VisualPainters
         VisualizerStyle.Tiles => new TilesPainter(),
         VisualizerStyle.LightWall => new LightWallPainter(),
         VisualizerStyle.Bloom => new BloomPainter(),
+        VisualizerStyle.Daybreak => new DaybreakPainter(),
+        VisualizerStyle.Groove => new GroovePainter(),
+        VisualizerStyle.Contour => new ContourPainter(),
+        VisualizerStyle.Weave => new WeavePainter(),
+        VisualizerStyle.Flock => new FlockPainter(),
+        VisualizerStyle.Whirl => new WhirlPainter(),
+        VisualizerStyle.Strings => new StringsPainter(),
+        VisualizerStyle.Maze => new MazePainter(),
+        VisualizerStyle.Billow => new BillowPainter(),
+        VisualizerStyle.Blocks => new BlocksPainter(),
+        VisualizerStyle.Echoes => new EchoesPainter(),
         VisualizerStyle.LyricVideo => new LyricPainter(backdrop: true),
         VisualizerStyle.LyricGlow => new LyricPainter(backdrop: false),
         _ when VisualizerStyles.IsProjectM(style) => new ProjectMPainter(style),
