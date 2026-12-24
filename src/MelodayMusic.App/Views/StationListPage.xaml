@@ -1,0 +1,41 @@
+<Page
+    x:Class="MelodayMusic.Views.StationListPage"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:controls="using:MelodayMusic.Controls"
+    xmlns:models="using:MelodayMusic.Core.Models"
+    Background="Transparent">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <controls:PageHeader x:Name="Header" Padding="{StaticResource MelodayPageHeaderPadding}" />
+
+        <GridView x:Name="Grid" Grid.Row="1" Padding="{StaticResource MelodayGridPadding}"
+                  SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick"
+                  ItemContainerStyle="{StaticResource MelodayTileItemStyle}" controls:ResponsiveGrid.MinItemWidth="200"
+                  controls:ResponsiveGrid.ExtraHeight="24"
+                  IncrementalLoadingTrigger="Edge" IncrementalLoadingThreshold="3"
+                  AutomationProperties.AutomationId="StationGrid">
+            <GridView.ItemTemplate>
+                <DataTemplate x:DataType="models:Station">
+                    <controls:CardSlot>
+                        <controls:SquareBoard Item="{x:Bind}" />
+                    </controls:CardSlot>
+                </DataTemplate>
+            </GridView.ItemTemplate>
+        </GridView>
+
+        <controls:PageStateView x:Name="State" Grid.Row="1" SkeletonKind="Tiles" SkeletonPadding="{StaticResource MelodayGridPadding}"
+                                EmptyText="There are no stations here yet." EmptyIcon="Radio" />
+        <Grid x:Name="LoadError" Grid.Row="2" ColumnSpacing="16" Margin="32,8,32,16" Visibility="Collapsed">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+            <TextBlock Text="Couldn't load more stations. Check your connection and try again." Style="{StaticResource MelodaySecondaryText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            <Button Grid.Column="1" Content="Retry" Click="OnRetryClick" Style="{StaticResource MelodaySecondaryButtonStyle}" AutomationProperties.Name="Retry loading more stations" />
+        </Grid>
+    </Grid>
+</Page>

@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <Version>1.0.0</Version>
+    <MelodayLocalBuild Condition="'$(MelodayLocalBuild)' == ''">true</MelodayLocalBuild>
+    <InformationalVersion Condition="'$(MelodayLocalBuild)' == 'true'">$(Version)-local</InformationalVersion>
+    <Copyright>Copyright © 2026 Meloday Music</Copyright>
+  </PropertyGroup>
+  <!-- Release binaries and their stack traces show source paths relative to the repository, not the build machine's folders. -->
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,188 @@
+# Every push to main and pull request is built and tested, and leaves an installer to try.
+# Nothing is released until someone starts this workflow by hand on main and ticks the release box.
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Publish a release to everyone
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Cache the engine models
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/MelodayMusic.App/Assets/Engine/audio.onnx
+            src/MelodayMusic.App/Assets/Engine/text-w8.onnx
+            src/MelodayMusic.App/Assets/Engine/tokenizer.json
+          key: meloday-engine-9533ed82-1ef727d2
+
+      - name: Download the engine models
+        shell: pwsh
+        run: ./tools/engine/download.ps1
+
+      - name: Restore
+        run: dotnet restore MelodayMusic.sln -p:Platform=x64
+
+      - name: Build
+        run: dotnet build MelodayMusic.sln -c Release -p:Platform=x64 -p:WindowsAppSDKSelfContained=false -p:SelfContained=false -p:UseSharedCompilation=false -m:1 --no-restore
+
+      - name: Test
+        run: dotnet test MelodayMusic.sln -c Release -p:Platform=x64 --no-build --no-restore
+
+  # An installer to try. It isn't a release, so Meloday never offers it as an update.
+  test-installer:
+    needs: build
+    if: ${{ !inputs.release && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Test packages use the source version with a prerelease suffix.
+      - name: Choose the version
+        id: version
+        shell: pwsh
+        run: |
+          $version = [version]([xml](Get-Content Directory.Build.props)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
+          "version=$version-test" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Cache the engine models
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/MelodayMusic.App/Assets/Engine/audio.onnx
+            src/MelodayMusic.App/Assets/Engine/text-w8.onnx
+            src/MelodayMusic.App/Assets/Engine/tokenizer.json
+          key: meloday-engine-9533ed82-1ef727d2
+
+      - name: Set up Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --yes --no-progress }
+
+      - name: Build the installer
+        shell: pwsh
+        run: ./installer/build.ps1 -Version ${{ steps.version.outputs.version }}
+
+      - name: Keep the installer for a few days
+        uses: actions/upload-artifact@v4
+        with:
+          name: MelodayMusic-test-installer
+          path: artifacts/final/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
+  release:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.release && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    concurrency:
+      group: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      # Publish the version declared in the source tree without an implicit version bump.
+      - name: Choose the version
+        id: version
+        shell: pwsh
+        run: |
+          $tags = @(git tag --list 'v*' | Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } | Sort-Object { [version]$_.Substring(1) })
+          $previous = if ($tags) { $tags[-1] } else { '' }
+          if ($previous) {
+            $changed = git diff --name-only $previous HEAD -- src installer tools Directory.Build.props
+            if (-not $changed) { "Nothing in the app changed since $previous, so there's nothing to release."; exit 0 }
+          }
+          $version = [version]([xml](Get-Content Directory.Build.props)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText.Trim()
+          if ($previous -and $version -le [version]$previous.Substring(1)) { throw 'Update Directory.Build.props and CHANGELOG.md to a new version before releasing.' }
+          "Releasing $version after $previous"
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "previous=$previous" >> $env:GITHUB_OUTPUT
+
+      - name: Set up .NET 9
+        if: steps.version.outputs.version
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 9.0.x
+
+      - name: Cache the engine models
+        if: steps.version.outputs.version
+        uses: actions/cache@v4
+        with:
+          path: |
+            src/MelodayMusic.App/Assets/Engine/audio.onnx
+            src/MelodayMusic.App/Assets/Engine/text-w8.onnx
+            src/MelodayMusic.App/Assets/Engine/tokenizer.json
+          key: meloday-engine-9533ed82-1ef727d2
+
+      - name: Set up Inno Setup
+        if: steps.version.outputs.version
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup --yes --no-progress }
+
+      - name: Build the installer
+        if: steps.version.outputs.version
+        shell: pwsh
+        run: ./installer/build.ps1 -Version ${{ steps.version.outputs.version }}
+
+      # The installer goes up before the release is published, so nobody is offered a version they can't download yet.
+      - name: Publish the release
+        if: steps.version.outputs.version
+        shell: pwsh
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          $installer = "artifacts/final/MelodayMusic-Setup-$version-x64.exe"
+          $hash = (Get-Content "$installer.sha256").Trim()
+          $source = "artifacts/final/MelodayMusic-Source-$version.zip"
+          git archive --format=zip --prefix="MelodayMusic-$version/" --output=$source HEAD
+          if ($LASTEXITCODE -ne 0) { throw 'The source archive could not be created' }
+          $sourceHash = (Get-FileHash $source -Algorithm SHA256).Hash
+          $sourceHash | Set-Content "$source.sha256"
+          ./installer/notes.ps1 -Version $version -Hash $hash -SourceHash $sourceHash -Output notes.md
+          gh release create "v$version" $installer "$installer.sha256" $source "$source.sha256" --draft --target $env:GITHUB_SHA --title "Meloday Music $version" --notes-file notes.md
+          if ($LASTEXITCODE -ne 0) { throw 'The release could not be created' }
+          gh release edit "v$version" --draft=false --latest
+          if ($LASTEXITCODE -ne 0) { throw 'The release could not be published' }
